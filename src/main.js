@@ -29,8 +29,10 @@ const scopeAngleEl = document.getElementById('scope-angle');
 
 // --- Səhnə, Kamera və Renderer ---
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x88b2cc);
-scene.fog = new THREE.FogExp2(0x88b2cc, 0.0085);
+const skyColor = new THREE.Color(0x98bdd6);
+const fogColor = new THREE.Color(0xa6c4d9);
+scene.background = skyColor;
+scene.fog = new THREE.FogExp2(fogColor.getHex(), 0.0048);
 
 const NORMAL_FOV = 72;
 const SCOPE_FOV = 18;
@@ -39,7 +41,7 @@ const camera = new THREE.PerspectiveCamera(
   NORMAL_FOV,
   window.innerWidth / window.innerHeight,
   0.08,
-  350
+  520
 );
 camera.rotation.order = 'YXZ';
 scene.add(camera);
@@ -50,27 +52,59 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.08;
 document.getElementById('app').prepend(renderer.domElement);
 
-// --- İşıqlandırma ---
-const hemiLight = new THREE.HemisphereLight(0xdbeeff, 0x4b463c, 0.85);
-hemiLight.position.set(0, 60, 0);
+// --- Dinamik Günəş İşığı və Yumşaq Kölgələr ---
+const hemiLight = new THREE.HemisphereLight(0xdff1ff, 0x4f4a3c, 0.88);
+hemiLight.position.set(0, 80, 0);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xfff5e0, 2.1);
-sunLight.position.set(35, 58, 28);
+const sunLight = new THREE.DirectionalLight(0xfff0d4, 2.25);
+sunLight.position.set(60, 82, 42);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
-sunLight.shadow.camera.near = 5;
-sunLight.shadow.camera.far = 180;
-const d = 75;
+sunLight.shadow.camera.near = 10;
+sunLight.shadow.camera.far = 320;
+const d = 128;
 sunLight.shadow.camera.left = -d;
 sunLight.shadow.camera.right = d;
 sunLight.shadow.camera.top = d;
 sunLight.shadow.camera.bottom = -d;
-sunLight.shadow.bias = -0.0005;
+sunLight.shadow.bias = -0.0006;
 scene.add(sunLight);
+
+// Səmada görünən Günəş diski
+const sunMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(7.5, 20, 20),
+  new THREE.MeshBasicMaterial({ color: 0xffe8a3, fog: false })
+);
+scene.add(sunMesh);
+
+function updateDynamicSun(elapsedTime) {
+  // Günəşin səmada yavaş hərəkəti (kölgələr və qızılı işıq atmosferi)
+  const cycle = elapsedTime * 0.035;
+  const azimuth = 0.72 + Math.sin(cycle) * 0.55;
+  const elevation = 0.62 + Math.cos(cycle * 0.7) * 0.24;
+
+  const radius = 135;
+  const sx = Math.cos(elevation) * Math.sin(azimuth) * radius;
+  const sy = Math.sin(elevation) * radius;
+  const sz = Math.cos(elevation) * Math.cos(azimuth) * radius;
+
+  sunLight.position.set(sx, sy, sz);
+  sunMesh.position.set(sx * 2.2, sy * 2.2, sz * 2.2);
+
+  // Alçaq günəşdə daha isti qızılı rəng tonu
+  const warmth = Math.max(0, Math.min(1, (elevation - 0.35) / 0.55));
+  sunLight.color.setRGB(1.0, 0.86 + warmth * 0.1, 0.66 + warmth * 0.24);
+  sunLight.intensity = 1.85 + warmth * 0.55;
+
+  skyColor.setRGB(0.55 + warmth * 0.06, 0.65 + warmth * 0.1, 0.72 + warmth * 0.14);
+  fogColor.copy(skyColor).offsetHSL(0, -0.04, 0.03);
+  scene.background.copy(skyColor);
+  scene.fog.color.copy(fogColor);
+}
 
 // --- Dünya, Octree Fizikası və Silah ---
 const world = new World(scene);
@@ -132,7 +166,7 @@ function updateHUD() {
   hudScore.textContent = String(score);
   const acc = shotsFired === 0 ? 100 : Math.round((shotsHit / shotsFired) * 100);
   hudAccuracy.textContent = `${acc}%`;
-  hudTargets.textContent = String(world.getActiveTargetCount());
+  hudTargets.textContent = `${world.getActiveDroneCount()} / ${world.getActiveTargetCount()}`;
   hudAmmo.textContent = String(ammo);
 
   if (isReloading) {
@@ -307,7 +341,13 @@ function fireShot() {
 
         if (outcome.exploded) {
           audio.playExplosion(firstHit.distance);
-          showToast(`PARTLAYIŞ! +${outcome.points} XAL`);
+          if (outcome.type === 'drone') {
+            showToast(`DÜŞMƏN DRONU MƏHV EDİLDİ! +${outcome.points} XAL`);
+          } else if (outcome.type === 'radar') {
+            showToast(`RADAR MODULU ZƏRƏRSİZLƏŞDİRİLDİ! +${outcome.points} XAL`);
+          } else {
+            showToast(`PARTLAYIŞ! +${outcome.points} XAL`);
+          }
         } else if (outcome.bullseye) {
           audio.playHitMarker();
           showToast(`MƏRKƏZİ DƏQİQ ZƏRBƏ! +${outcome.points} XAL`);
@@ -320,7 +360,7 @@ function fireShot() {
       world.spawnImpactSparks(firstHit.point, 0xffd080, 10);
     }
   } else {
-    raycaster.ray.at(160, endPoint);
+    raycaster.ray.at(260, endPoint);
   }
 
   world.spawnTracer(muzzlePos, endPoint);
@@ -354,8 +394,8 @@ function updateRangefinder() {
     scopeDistanceEl.textContent = `Məsafə: ${dist.toFixed(1)} m`;
     scopeAngleEl.textContent = `Bucaq: ${sign}${angleDeg.toFixed(1)}°`;
   } else {
-    hudTrig.textContent = '160+ m | 0.0°';
-    scopeDistanceEl.textContent = 'Məsafə: >160 m';
+    hudTrig.textContent = '260+ m | 0.0°';
+    scopeDistanceEl.textContent = 'Məsafə: >260 m';
     scopeAngleEl.textContent = 'Bucaq: 0.0°';
   }
 }
@@ -516,6 +556,7 @@ function animate() {
     adsFactor,
   });
 
+  updateDynamicSun(elapsedTime);
   world.update(deltaTime, elapsedTime);
   renderer.render(scene, camera);
 
@@ -525,7 +566,7 @@ function animate() {
   if (now - fpsLastTime >= 500) {
     const fps = Math.round((fpsFrames * 1000) / (now - fpsLastTime));
     hudFps.textContent = String(fps);
-    hudTargets.textContent = String(world.getActiveTargetCount());
+    hudTargets.textContent = `${world.getActiveDroneCount()} / ${world.getActiveTargetCount()}`;
     fpsFrames = 0;
     fpsLastTime = now;
   }

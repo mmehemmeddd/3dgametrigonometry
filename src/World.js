@@ -1,199 +1,664 @@
 import * as THREE from 'three';
 
+function smoothstep(edge0, edge1, x) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
 /**
- * 3D Taktiki Poliqon / Kanyon Arenası.
- * Statik geometriyalar Octree toqquşma ağacına əlavə olunur,
- * dinamik hədəflər və partlayıcı çəlləklər isə nişan alma və partlayış sistemini idarə edir.
+ * PUBG Hərbi Təlim Poliqonu (Training Ground) üslubunda 3D Dünya:
+ * - Geniş relyefli ərazi və təpələr (Octree toqquşmalı)
+ * - Fərqli hündürlüklərdə 4 ədəd müşahidə qülləsi
+ * - Beton sığınacaqlar, qabırğalı yük konteynerləri və ağaclar
+ * - 5 ədəd hərəkətli/asılmış 3D Düşmən Dronu və fırlanan Radar Qülləsi
  */
 export class World {
   constructor(scene) {
     this.scene = scene;
     this.collisionGroup = new THREE.Group();
+    this.visualGroup = new THREE.Group();
     this.shootableMeshes = [];
     this.targets = [];
+    this.drones = [];
     this.particles = [];
     this.tracers = [];
 
-    this._buildEnvironment();
-    this._buildTargets();
+    this.radarDishPivot = null;
+    this.radarTopBar = null;
+    this.radarBeaconMat = null;
+
+    this._initMaterials();
+    this._buildTerrain();
+    this._buildBoundaryWalls();
+    this._buildFourWatchtowers();
+    this._buildBunkers();
+    this._buildContainersAndCover();
+    this._buildTrees();
+    this._buildRadarTower();
+    this._buildTargetsAndBarrels();
+    this._buildEnemyDrones();
+
     this.scene.add(this.collisionGroup);
+    this.scene.add(this.visualGroup);
   }
 
-  _createGridTexture() {
+  /**
+   * Koordinatlara görə ərazinin hündürlüyünü qaytarır.
+   * Mərkəzi poliqon düz, kənarlar və uzaq snayper nöqtələri təpəlikdir.
+   */
+  getTerrainHeight(x, z) {
+    // Mərkəzi poliqon zonası (düz təlim meydanı)
+    const dx = Math.max(0, Math.abs(x) - 34);
+    const dzFront = Math.max(0, z - 32);
+    const dzBack = Math.max(0, -52 - z);
+    const distFromFlat = Math.hypot(dx, dzFront + dzBack);
+    const hillMask = smoothstep(4, 34, distFromFlat);
+
+    // Təbii təpə dalğaları
+    const wave1 = Math.sin(x * 0.042) * Math.cos(z * 0.038) * 4.8;
+    const wave2 = Math.sin(x * 0.085 + 1.3) * Math.sin(z * 0.075 + 0.7) * 2.1;
+    const backRidge = smoothstep(-58, -112, z) * 7.2;
+    const sideRidge = smoothstep(55, 118, Math.abs(x)) * 4.5;
+
+    const rawHeight = Math.max(0, wave1 + wave2 + 4.2) * hillMask + backRidge + sideRidge;
+    return rawHeight;
+  }
+
+  _initMaterials() {
+    this.mats = {
+      concrete: new THREE.MeshStandardMaterial({
+        color: 0x6c7278,
+        roughness: 0.88,
+        metalness: 0.08,
+      }),
+      darkConcrete: new THREE.MeshStandardMaterial({
+        color: 0x43484e,
+        roughness: 0.9,
+        metalness: 0.1,
+      }),
+      steel: new THREE.MeshStandardMaterial({
+        color: 0x2f3640,
+        roughness: 0.45,
+        metalness: 0.78,
+      }),
+      rustSteel: new THREE.MeshStandardMaterial({
+        color: 0x5c4738,
+        roughness: 0.7,
+        metalness: 0.55,
+      }),
+      wood: new THREE.MeshStandardMaterial({
+        color: 0x7a5c3e,
+        roughness: 0.85,
+        metalness: 0.05,
+      }),
+      sandbag: new THREE.MeshStandardMaterial({
+        color: 0x948361,
+        roughness: 0.94,
+        metalness: 0.03,
+      }),
+      hazard: new THREE.MeshStandardMaterial({
+        color: 0xd9822b,
+        roughness: 0.65,
+        metalness: 0.2,
+      }),
+      trunk: new THREE.MeshStandardMaterial({
+        color: 0x4b382a,
+        roughness: 0.95,
+        metalness: 0.02,
+      }),
+      foliageDark: new THREE.MeshStandardMaterial({
+        color: 0x2d4a2b,
+        roughness: 0.88,
+        metalness: 0.02,
+      }),
+      foliageMid: new THREE.MeshStandardMaterial({
+        color: 0x3b5e34,
+        roughness: 0.85,
+        metalness: 0.02,
+      }),
+      radarWhite: new THREE.MeshStandardMaterial({
+        color: 0xdce1e7,
+        roughness: 0.4,
+        metalness: 0.55,
+      }),
+    };
+  }
+
+  _createGroundDetailTexture() {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
     canvas.height = 512;
     const ctx = canvas.getContext('2d');
 
-    ctx.fillStyle = '#3c4146';
+    ctx.fillStyle = '#c8c8c8';
     ctx.fillRect(0, 0, 512, 512);
 
-    // İncə beton tekstura nöqtələri
-    for (let i = 0; i < 3200; i++) {
+    for (let i = 0; i < 6000; i++) {
       const x = Math.random() * 512;
       const y = Math.random() * 512;
-      const v = 45 + Math.floor(Math.random() * 32);
-      ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+      const v = 165 + Math.floor(Math.random() * 65);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
       ctx.fillRect(x, y, 2, 2);
     }
 
-    // Taktiki ölçü xətləri
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(0,0,0,0.06)';
+    ctx.lineWidth = 1;
     for (let i = 0; i <= 512; i += 64) {
       ctx.beginPath();
       ctx.moveTo(i, 0);
       ctx.lineTo(i, 512);
       ctx.stroke();
-
       ctx.beginPath();
       ctx.moveTo(0, i);
       ctx.lineTo(512, i);
       ctx.stroke();
     }
 
-    ctx.strokeStyle = 'rgba(235, 168, 52, 0.22)';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(0, 0, 512, 512);
-
     const tex = new THREE.CanvasTexture(canvas);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(36, 36);
+    tex.repeat.set(32, 32);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
   }
 
-  _addBox(w, h, d, x, y, z, mat, rx = 0, ry = 0, rz = 0) {
+  _buildTerrain() {
+    const size = 260;
+    const segments = 64;
+    const geo = new THREE.PlaneGeometry(size, size, segments, segments);
+    geo.rotateX(-Math.PI / 2);
+
+    const pos = geo.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+
+    const dirtColor = new THREE.Color(0x7c7058);
+    const grassColor = new THREE.Color(0x4a5d36);
+    const rockColor = new THREE.Color(0x63666a);
+    const roadColor = new THREE.Color(0x45494e);
+    const tmpColor = new THREE.Color();
+
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const y = this.getTerrainHeight(x, z);
+      pos.setY(i, y);
+
+      // Rəng qarışımı: mərkəzi zolaq asfalt/torpaq, təpələr ot və qaya
+      if (Math.abs(x) < 12 && z > -50 && z < 30) {
+        tmpColor.copy(roadColor).lerp(dirtColor, 0.28);
+      } else if (y < 0.8) {
+        tmpColor.copy(dirtColor).lerp(grassColor, 0.35);
+      } else if (y < 6.5) {
+        tmpColor.copy(grassColor).lerp(dirtColor, 0.25);
+      } else {
+        tmpColor.copy(grassColor).lerp(rockColor, smoothstep(6.5, 12.5, y));
+      }
+
+      colors[i * 3] = tmpColor.r;
+      colors[i * 3 + 1] = tmpColor.g;
+      colors[i * 3 + 2] = tmpColor.b;
+    }
+
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.computeVertexNormals();
+
+    const terrainMat = new THREE.MeshStandardMaterial({
+      map: this._createGroundDetailTexture(),
+      vertexColors: true,
+      roughness: 0.94,
+      metalness: 0.04,
+    });
+
+    const terrainMesh = new THREE.Mesh(geo, terrainMat);
+    terrainMesh.receiveShadow = true;
+    this.collisionGroup.add(terrainMesh);
+    this.shootableMeshes.push(terrainMesh);
+
+    // Təlim poliqonu məsafə xətləri (10m, 25m, 50m)
+    [-10, -25, -45].forEach((z) => {
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(24, 0.04, 0.28),
+        this.mats.hazard
+      );
+      strip.position.set(0, 0.03, z);
+      strip.receiveShadow = true;
+      this.visualGroup.add(strip);
+    });
+  }
+
+  _addSolidBox(w, h, d, x, y, z, mat, rx = 0, ry = 0, rz = 0, parent = this.collisionGroup) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     mesh.position.set(x, y, z);
     mesh.rotation.set(rx, ry, rz);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    this.collisionGroup.add(mesh);
+    parent.add(mesh);
     this.shootableMeshes.push(mesh);
     return mesh;
   }
 
-  _buildEnvironment() {
-    const groundTex = this._createGridTexture();
-    const groundMat = new THREE.MeshStandardMaterial({
-      map: groundTex,
-      roughness: 0.9,
-      metalness: 0.08,
-    });
-
-    const concreteMat = new THREE.MeshStandardMaterial({
-      color: 0x5c626b,
-      roughness: 0.85,
-      metalness: 0.1,
-    });
-
-    const darkConcreteMat = new THREE.MeshStandardMaterial({
-      color: 0x383d45,
-      roughness: 0.88,
-      metalness: 0.12,
-    });
-
-    const sandbagMat = new THREE.MeshStandardMaterial({
-      color: 0x8b7b5b,
-      roughness: 0.92,
-      metalness: 0.05,
-    });
-
-    const steelMat = new THREE.MeshStandardMaterial({
-      color: 0x2f3742,
-      roughness: 0.45,
-      metalness: 0.75,
-    });
-
-    const hazardMat = new THREE.MeshStandardMaterial({
-      color: 0xd9822b,
-      roughness: 0.65,
-      metalness: 0.2,
-    });
-
-    // Əsas döşəmə (160m x 160m)
-    this._addBox(160, 1, 160, 0, -0.5, 0, groundMat);
-
-    // Xarici arena divarları
-    this._addBox(160, 10, 2, 0, 5, -80, darkConcreteMat);
-    this._addBox(160, 10, 2, 0, 5, 80, darkConcreteMat);
-    this._addBox(2, 10, 160, -80, 5, 0, darkConcreteMat);
-    this._addBox(2, 10, 160, 80, 5, 0, darkConcreteMat);
-
-    // Snayper müşahidə qülləsi (oyunçunun arxa-sol tərəfində, rampa ilə çıxışlı)
-    this._addBox(8, 0.5, 8, -12, 4.2, 12, steelMat); // 2-ci mərtəbə platforma
-    this._addBox(0.6, 4.2, 0.6, -15.6, 2.1, 8.4, steelMat);
-    this._addBox(0.6, 4.2, 0.6, -8.4, 2.1, 8.4, steelMat);
-    this._addBox(0.6, 4.2, 0.6, -15.6, 2.1, 15.6, steelMat);
-    this._addBox(0.6, 4.2, 0.6, -8.4, 2.1, 15.6, steelMat);
-    // Qüllə qoruyucu kənarları
-    this._addBox(8, 1.0, 0.3, -12, 4.95, 8.15, hazardMat);
-    this._addBox(0.3, 1.0, 8, -15.85, 4.95, 12, hazardMat);
-    this._addBox(0.3, 1.0, 5.2, -8.15, 4.95, 10.6, hazardMat);
-    // Qülləyə qalxan rampa (Octree ilə rahat çıxış üçün kiçik bucaq)
-    this._addBox(3.4, 0.4, 12.2, -6.4, 2.1, 14, concreteMat, 0, 0, 0.36);
-
-    // Mərkəzi taktiki səngərlər və sipərlər
-    this._addBox(6, 1.4, 1.2, 0, 0.7, -8, sandbagMat);
-    this._addBox(4.5, 1.8, 1.4, 8, 0.9, -12, concreteMat);
-    this._addBox(4.5, 1.8, 1.4, -8, 0.9, -14, concreteMat);
-
-    // Müxtəlif məsafələrdə hündür platformalar və sütunlar (triqonometrik hündürlük fərqi üçün)
-    this._addBox(10, 2.4, 8, 18, 1.2, -26, concreteMat);
-    this._addBox(4, 0.4, 7.2, 11.2, 1.2, -26, sandbagMat, 0, 0, -0.34);
-
-    this._addBox(12, 3.6, 10, -22, 1.8, -38, darkConcreteMat);
-    this._addBox(4, 0.4, 10.6, -14.2, 1.8, -38, concreteMat, 0, 0, 0.35);
-
-    this._addBox(14, 5.2, 12, 0, 2.6, -58, darkConcreteMat);
-    this._addBox(8, 2.0, 2, 0, 6.2, -53, hazardMat);
-
-    // Sağ və sol tərəfdə yük qutuları (Crates)
-    const crates = [
-      [2.2, 2.2, 2.2, 12, 1.1, 4],
-      [2.0, 2.0, 2.0, 14.3, 1.0, 3.4],
-      [1.8, 1.8, 1.8, 13.1, 3.1, 3.8],
-      [2.6, 1.6, 2.6, -16, 0.8, -6],
-      [3.0, 3.0, 3.0, 26, 1.5, -16],
-      [2.4, 4.5, 2.4, -28, 2.25, -20],
-      [3.2, 6.0, 3.2, 24, 3.0, -48],
-      [3.2, 6.0, 3.2, -26, 3.0, -54],
-    ];
-    crates.forEach(([w, h, d, x, y, z], idx) => {
-      this._addBox(w, h, d, x, y, z, idx % 2 === 0 ? hazardMat : sandbagMat);
-    });
-
-    // Məsafə nişan lövhələri (25m, 50m)
-    this._addBox(0.3, 2.2, 0.3, -4.5, 1.1, -25, steelMat);
-    this._addBox(0.3, 2.2, 0.3, 4.5, 1.1, -50, steelMat);
+  _buildBoundaryWalls() {
+    const half = 128;
+    const h = 14;
+    this._addSolidBox(260, h, 3, 0, h / 2, -half, this.mats.darkConcrete);
+    this._addSolidBox(260, h, 3, 0, h / 2, half, this.mats.darkConcrete);
+    this._addSolidBox(3, h, 260, -half, h / 2, 0, this.mats.darkConcrete);
+    this._addSolidBox(3, h, 260, half, h / 2, 0, this.mats.darkConcrete);
   }
 
-  _buildTargets() {
-    const configs = [
-      // Yaxın və orta məsafə hədəfləri
-      { type: 'barrel', pos: new THREE.Vector3(6, 0, -20), patrol: 0 },
-      { type: 'barrel', pos: new THREE.Vector3(-7, 0, -28), patrol: 0 },
-      { type: 'target', pos: new THREE.Vector3(0, 1.6, -25), patrol: 0 },
-      { type: 'target', pos: new THREE.Vector3(18, 4.0, -26), patrol: 3.5 },
-      { type: 'barrel', pos: new THREE.Vector3(16, 2.4, -24), patrol: 0 },
+  /**
+   * Fərqli hündürlüklərdə 4 ədəd hərbi müşahidə qülləsi
+   */
+  _buildFourWatchtowers() {
+    // 1. Oyunçunun yaxınlığında qalxıla bilən snayper qülləsi (4.5m)
+    this._buildWatchtower(-20, 14, 4.5, 0, true);
+    // 2. Sağ orta məsafə müşahidə qülləsi (7.0m, rampa ilə)
+    this._buildWatchtower(30, -24, 7.0, Math.PI, true);
+    // 3. Sol təpə müşahidə qülləsi (9.5m)
+    this._buildWatchtower(-48, -64, 9.5, Math.PI / 6, false);
+    // 4. Sağ uzaq yüksək qüllə (12.0m)
+    this._buildWatchtower(50, -78, 12.0, -Math.PI / 5, false);
+  }
 
-      // Uzaq və hündür hədəflər
-      { type: 'target', pos: new THREE.Vector3(-22, 5.2, -38), patrol: 4.5 },
-      { type: 'barrel', pos: new THREE.Vector3(-19, 3.6, -35), patrol: 0 },
-      { type: 'target', pos: new THREE.Vector3(8, 2.0, -44), patrol: 5.5 },
-      { type: 'barrel', pos: new THREE.Vector3(24, 6.0, -48), patrol: 0 },
-      { type: 'target', pos: new THREE.Vector3(0, 7.0, -58), patrol: 5.0 },
-      { type: 'barrel', pos: new THREE.Vector3(-3, 5.2, -55), patrol: 0 },
-      { type: 'target', pos: new THREE.Vector3(-26, 7.5, -54), patrol: 0 },
+  _buildWatchtower(x, z, deckHeight, rotY = 0, hasRamp = false) {
+    const groundY = this.getTerrainHeight(x, z);
+    const tower = new THREE.Group();
+    tower.position.set(x, groundY, z);
+    tower.rotation.y = rotY;
+
+    const w = 6.4;
+    const legOff = w / 2 - 0.35;
+
+    // Beton bünövrə (maili təpədə boşluq qalmaması üçün dərin)
+    this._addSolidBox(w + 1.2, 3.0, w + 1.2, 0, -1.2, 0, this.mats.darkConcrete, 0, 0, 0, tower);
+
+    // 4 əsas polad ayaq (dam dayağı ilə birlikdə)
+    const totalPillarH = deckHeight + 3.2;
+    [
+      [-legOff, -legOff],
+      [legOff, -legOff],
+      [-legOff, legOff],
+      [legOff, legOff],
+    ].forEach(([lx, lz]) => {
+      this._addSolidBox(0.45, totalPillarH, 0.45, lx, totalPillarH / 2, lz, this.mats.steel, 0, 0, 0, tower);
+    });
+
+    // Qüllə platforması (Deck)
+    this._addSolidBox(w, 0.4, w, 0, deckHeight, 0, this.mats.wood, 0, 0, 0, tower);
+
+    // Məhəccərlər (Railings) — rampa tərəfində giriş boşluğu buraxılır
+    const railY = deckHeight + 0.75;
+    this._addSolidBox(w, 1.1, 0.22, 0, railY, -w / 2 + 0.12, this.mats.rustSteel, 0, 0, 0, tower);
+    this._addSolidBox(w, 1.1, 0.22, 0, railY, w / 2 - 0.12, this.mats.rustSteel, 0, 0, 0, tower);
+    this._addSolidBox(0.22, 1.1, w, -w / 2 + 0.12, railY, 0, this.mats.rustSteel, 0, 0, 0, tower);
+    if (!hasRamp) {
+      this._addSolidBox(0.22, 1.1, w, w / 2 - 0.12, railY, 0, this.mats.rustSteel, 0, 0, 0, tower);
+    } else {
+      // Giriş üçün sağ tərəfdə qısa hissə + uzun rampa
+      this._addSolidBox(0.22, 1.1, 2.6, w / 2 - 0.12, railY, -1.8, this.mats.rustSteel, 0, 0, 0, tower);
+      const rampLen = deckHeight * 2.55;
+      const angle = Math.asin(Math.min(0.95, deckHeight / rampLen));
+      const horizSpan = Math.cos(angle) * rampLen;
+      this._addSolidBox(
+        rampLen,
+        0.35,
+        2.6,
+        w / 2 + horizSpan / 2 - 0.1,
+        deckHeight / 2,
+        1.5,
+        this.mats.concrete,
+        0,
+        0,
+        -angle,
+        tower
+      );
+    }
+
+    // Ara mərtəbə dəstək tirləri (visual)
+    const midY = deckHeight * 0.5;
+    this._addSolidBox(w - 0.4, 0.2, 0.2, 0, midY, -legOff, this.mats.steel, 0, 0, 0, tower);
+    this._addSolidBox(w - 0.4, 0.2, 0.2, 0, midY, legOff, this.mats.steel, 0, 0, 0, tower);
+
+    // Dam örtüyü (Roof canopy)
+    this._addSolidBox(w + 0.9, 0.24, w + 0.9, 0, deckHeight + 3.2, 0, this.mats.rustSteel, 0.06, 0, 0, tower);
+
+    this.collisionGroup.add(tower);
+  }
+
+  /**
+   * Hərbi beton sığınacaqlar (Bunkers)
+   */
+  _buildBunkers() {
+    this._buildBunker(-8, -14, 0.12);
+    this._buildBunker(14, -18, -0.25);
+    this._buildBunker(-26, -38, 0.42);
+  }
+
+  _buildBunker(x, z, rotY) {
+    const y = this.getTerrainHeight(x, z);
+    const bunker = new THREE.Group();
+    bunker.position.set(x, y, z);
+    bunker.rotation.y = rotY;
+
+    // Bünövrə döşəməsi
+    this._addSolidBox(8.4, 1.4, 6.4, 0, -0.5, 0, this.mats.darkConcrete, 0, 0, 0, bunker);
+    // Dam plitəsi
+    this._addSolidBox(8.8, 0.6, 6.8, 0, 3.1, 0, this.mats.concrete, 0, 0, 0, bunker);
+
+    // Ön divar (atəş yarığı - firing slit ilə)
+    this._addSolidBox(8.4, 1.3, 0.55, 0, 0.75, -2.9, this.mats.concrete, 0, 0, 0, bunker);
+    this._addSolidBox(8.4, 0.85, 0.55, 0, 2.55, -2.9, this.mats.concrete, 0, 0, 0, bunker);
+    this._addSolidBox(0.9, 0.8, 0.55, -3.75, 1.75, -2.9, this.mats.concrete, 0, 0, 0, bunker);
+    this._addSolidBox(0.9, 0.8, 0.55, 3.75, 1.75, -2.9, this.mats.concrete, 0, 0, 0, bunker);
+    this._addSolidBox(0.6, 0.8, 0.55, 0, 1.75, -2.9, this.mats.concrete, 0, 0, 0, bunker);
+
+    // Yan divarlar
+    this._addSolidBox(0.55, 2.8, 6.0, -3.9, 1.5, 0, this.mats.concrete, 0, 0, 0, bunker);
+    this._addSolidBox(0.55, 2.8, 6.0, 3.9, 1.5, 0, this.mats.concrete, 0, 0, 0, bunker);
+
+    // Arxa divar (giriş qapısı boşluğu ilə)
+    this._addSolidBox(2.8, 2.8, 0.55, -2.8, 1.5, 2.9, this.mats.concrete, 0, 0, 0, bunker);
+    this._addSolidBox(2.8, 2.8, 0.55, 2.8, 1.5, 2.9, this.mats.concrete, 0, 0, 0, bunker);
+    this._addSolidBox(2.8, 0.65, 0.55, 0, 2.58, 2.9, this.mats.concrete, 0, 0, 0, bunker);
+
+    // Giriş qarşısında qum kisələri
+    this._addSolidBox(3.4, 1.0, 1.0, 0, 0.5, 4.6, this.mats.sandbag, 0, 0, 0, bunker);
+
+    this.collisionGroup.add(bunker);
+  }
+
+  /**
+   * PUBG üslubunda qabırğalı yük konteynerləri və taktiki sipərlər
+   */
+  _buildContainersAndCover() {
+    // Alt sıra konteynerlər
+    this._buildContainer(18, 0, 4, 0.18, 0x9b2c2c); // Qırmızı
+    this._buildContainer(22.5, 0, 5.2, 0.18, 0x2b5b84); // Mavi
+    this._buildContainer(20.2, 2.75, 4.6, -0.08, 0x4b5d3b); // Üst-üstə hərbi yaşıl
+
+    this._buildContainer(-18, 0, -28, -0.35, 0xb86f28); // Narıncı
+    this._buildContainer(-13, 0, -32, 0.1, 0x2b5b84); // Mavi
+    this._buildContainer(6, 0, -40, 1.35, 0x9b2c2c); // Qırmızı (enli maneə)
+    this._buildContainer(-30, 0, 2, 0.55, 0x4b5d3b); // Yaşıl
+
+    // Konteynerlərin yanına çıxmaq üçün taxta yeşiklər və rampa
+    const crates = [
+      [2.2, 1.4, 2.2, 14.5, 0.7, 3.0],
+      [2.0, 2.5, 2.0, 14.8, 1.25, 5.4],
+      [2.4, 1.8, 2.4, -4.5, 0.9, -22],
+      [2.4, 1.8, 2.4, 8.5, 0.9, -28],
+    ];
+    crates.forEach(([w, h, d, cx, cy, cz], idx) => {
+      const ty = this.getTerrainHeight(cx, cz);
+      this._addSolidBox(w, h, d, cx, ty + cy, cz, idx % 2 === 0 ? this.mats.wood : this.mats.sandbag);
+    });
+
+    // Qum kisəsi səngərləri
+    this._addSolidBox(6.5, 1.15, 1.2, 0, 0.55, 4, this.mats.sandbag);
+    this._addSolidBox(5.5, 1.25, 1.2, -10, 0.6, -4, this.mats.sandbag, 0, 0.25, 0);
+    this._addSolidBox(5.5, 1.25, 1.2, 10, 0.6, -6, this.mats.sandbag, 0, -0.22, 0);
+  }
+
+  _buildContainer(x, yOffset, z, rotY, hexColor) {
+    const groundY = this.getTerrainHeight(x, z);
+    const group = new THREE.Group();
+    group.position.set(x, groundY + yOffset, z);
+    group.rotation.y = rotY;
+
+    const w = 2.6;
+    const h = 2.75;
+    const len = 6.4;
+
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: hexColor,
+      roughness: 0.62,
+      metalness: 0.45,
+    });
+
+    // Əsas konteyner gövdəsi
+    this._addSolidBox(w, h, len, 0, h / 2, 0, bodyMat, 0, 0, 0, group);
+
+    // Yan qabırğa detalları (visual)
+    for (let pz = -2.6; pz <= 2.6; pz += 0.65) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, h - 0.3, 0.14), bodyMat);
+      rib.position.set(0, h / 2, pz);
+      rib.castShadow = true;
+      rib.receiveShadow = true;
+      group.add(rib);
+    }
+
+    // Künc dayaqları
+    [
+      [-w / 2, -len / 2],
+      [w / 2, -len / 2],
+      [-w / 2, len / 2],
+      [w / 2, len / 2],
+    ].forEach(([cx, cz]) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, h + 0.04, 0.16), this.mats.steel);
+      post.position.set(cx, h / 2, cz);
+      group.add(post);
+    });
+
+    this.collisionGroup.add(group);
+  }
+
+  /**
+   * Poliqon ətrafındakı təpələrdə 3D ağaclar
+   */
+  _buildTrees() {
+    const treeCoords = [
+      [-38, 22, 1.1],
+      [-46, 8, 1.3],
+      [-42, -12, 0.95],
+      [-55, -28, 1.25],
+      [-62, -46, 1.35],
+      [-36, -54, 1.05],
+      [-74, -70, 1.4],
+      [-66, -92, 1.2],
+      [-28, -88, 1.15],
+      [-18, -74, 1.0],
+      [38, 20, 1.2],
+      [48, 2, 1.3],
+      [44, -14, 1.0],
+      [56, -34, 1.25],
+      [64, -52, 1.35],
+      [38, -58, 1.1],
+      [72, -74, 1.4],
+      [62, -96, 1.2],
+      [26, -92, 1.15],
+      [18, -76, 0.95],
+      [-12, 48, 1.25],
+      [16, 46, 1.15],
+      [-44, 44, 1.3],
+      [44, 42, 1.25],
+      [-78, 16, 1.35],
+      [78, -10, 1.3],
+    ];
+
+    treeCoords.forEach(([x, z, scale], idx) => {
+      const y = this.getTerrainHeight(x, z);
+      const trunkH = 3.2 * scale;
+
+      // Gövdə toqquşma qrupundadır
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24 * scale, 0.36 * scale, trunkH, 8),
+        this.mats.trunk
+      );
+      trunk.position.set(x, y + trunkH / 2 - 0.2, z);
+      trunk.castShadow = true;
+      trunk.receiveShadow = true;
+      this.collisionGroup.add(trunk);
+      this.shootableMeshes.push(trunk);
+
+      // Yarpaq tacı (çoxqatlı şam və ya enliyarpaq ağac)
+      const foliageGroup = new THREE.Group();
+      foliageGroup.position.set(x, y + trunkH - 0.3, z);
+
+      if (idx % 3 === 0) {
+        // Enliyarpaq ağac
+        const c1 = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(2.1 * scale, 1),
+          this.mats.foliageMid
+        );
+        c1.position.y = 1.2 * scale;
+        const c2 = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(1.5 * scale, 1),
+          this.mats.foliageDark
+        );
+        c2.position.set(0.8 * scale, 0.5 * scale, 0.5 * scale);
+        c1.castShadow = true;
+        c2.castShadow = true;
+        foliageGroup.add(c1, c2);
+      } else {
+        // Şam ağacı (3 konus qatı)
+        const tiers = [
+          { r: 2.1, h: 3.0, y: 0.9, mat: this.mats.foliageDark },
+          { r: 1.6, h: 2.6, y: 2.5, mat: this.mats.foliageMid },
+          { r: 1.05, h: 2.1, y: 3.9, mat: this.mats.foliageDark },
+        ];
+        tiers.forEach((t) => {
+          const cone = new THREE.Mesh(
+            new THREE.ConeGeometry(t.r * scale, t.h * scale, 8),
+            t.mat
+          );
+          cone.position.y = t.y * scale;
+          cone.castShadow = true;
+          cone.receiveShadow = true;
+          foliageGroup.add(cone);
+        });
+      }
+
+      this.visualGroup.add(foliageGroup);
+    });
+  }
+
+  /**
+   * Uzaq yüksəklikdə fırlanan çanaqlı Hərbi Radar Qülləsi
+   */
+  _buildRadarTower() {
+    const rx = 0;
+    const rz = -96;
+    const groundY = this.getTerrainHeight(rx, rz);
+
+    const tower = new THREE.Group();
+    tower.position.set(rx, groundY, rz);
+
+    // Beton bünövrə
+    this._addSolidBox(9, 3.0, 9, 0, -1.0, 0, this.mats.darkConcrete, 0, 0, 0, tower);
+
+    // 4 əsas karkas ayaq (14m hündürlük)
+    const h = 14;
+    const spread = 2.8;
+    [
+      [-spread, -spread],
+      [spread, -spread],
+      [-spread, spread],
+      [spread, spread],
+    ].forEach(([lx, lz]) => {
+      this._addSolidBox(0.55, h, 0.55, lx, h / 2, lz, this.mats.steel, 0, 0, 0, tower);
+    });
+
+    // Üfüqi qüllə kəmərləri
+    [4, 8, 12].forEach((ly) => {
+      this._addSolidBox(spread * 2, 0.28, 0.28, 0, ly, -spread, this.mats.rustSteel, 0, 0, 0, tower);
+      this._addSolidBox(spread * 2, 0.28, 0.28, 0, ly, spread, this.mats.rustSteel, 0, 0, 0, tower);
+      this._addSolidBox(0.28, 0.28, spread * 2, -spread, ly, 0, this.mats.rustSteel, 0, 0, 0, tower);
+      this._addSolidBox(0.28, 0.28, spread * 2, spread, ly, 0, this.mats.rustSteel, 0, 0, 0, tower);
+    });
+
+    // Üst radar kabinəsi və platforması
+    this._addSolidBox(7.2, 0.5, 7.2, 0, h, 0, this.mats.concrete, 0, 0, 0, tower);
+    this._addSolidBox(4.2, 2.6, 4.2, 0, h + 1.5, 0, this.mats.darkConcrete, 0, 0, 0, tower);
+
+    // Fırlanan Parabolik Radar Çanağı
+    this.radarDishPivot = new THREE.Group();
+    this.radarDishPivot.position.set(0, h + 4.3, 0);
+
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 2.2, 12), this.mats.steel);
+    mast.position.y = -0.9;
+    this.radarDishPivot.add(mast);
+
+    // Parabolik çanaq (kəsilmiş sfera)
+    const dishGeo = new THREE.SphereGeometry(2.7, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.42);
+    const dishMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e6ea,
+      roughness: 0.35,
+      metalness: 0.6,
+      side: THREE.DoubleSide,
+    });
+    const dish = new THREE.Mesh(dishGeo, dishMat);
+    dish.rotation.x = Math.PI * 0.42;
+    dish.castShadow = true;
+    this.radarDishPivot.add(dish);
+
+    // Çanaq mərkəzində vurula bilən radar nüvəsi
+    const coreMat = new THREE.MeshStandardMaterial({
+      color: 0xff922b,
+      emissive: 0xff5500,
+      emissiveIntensity: 0.9,
+      roughness: 0.2,
+    });
+    const radarCore = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 14), coreMat);
+    radarCore.position.set(0, 0.35, 1.55);
+    this.radarDishPivot.add(radarCore);
+
+    const radarTargetObj = {
+      id: 'radar-core',
+      type: 'radar',
+      group: radarCore,
+      hitMesh: radarCore,
+      basePos: radarCore.position.clone(),
+      patrolAmp: 0,
+      phase: 0,
+      alive: true,
+      respawnTimer: 0,
+    };
+    radarCore.userData.targetRef = radarTargetObj;
+    dish.userData.targetRef = radarTargetObj;
+    this.shootableMeshes.push(radarCore, dish);
+    this.targets.push(radarTargetObj);
+
+    // Üst fırlanan skaner çubuğu
+    this.radarTopBar = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.3, 0.35), this.mats.radarWhite);
+    this.radarTopBar.position.set(0, 2.5, 0);
+    this.radarDishPivot.add(this.radarTopBar);
+
+    // Yanıb-sönən qırmızı xəbərdarlıq mayakı
+    this.radarBeaconMat = new THREE.MeshStandardMaterial({
+      color: 0xff2222,
+      emissive: 0xff0000,
+      emissiveIntensity: 2.2,
+    });
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), this.radarBeaconMat);
+    beacon.position.set(0, 2.9, 0);
+    this.radarDishPivot.add(beacon);
+
+    tower.add(this.radarDishPivot);
+    this.collisionGroup.add(tower);
+  }
+
+  /**
+   * Müxtəlif məsafələrdə partlayıcı çəlləklər və nişan lövhələri
+   */
+  _buildTargetsAndBarrels() {
+    const configs = [
+      { type: 'barrel', x: 7, z: -20, yOff: 0, patrol: 0 },
+      { type: 'barrel', x: -8, z: -28, yOff: 0, patrol: 0 },
+      { type: 'target', x: 0, z: -25, yOff: 1.5, patrol: 0 },
+      { type: 'target', x: 10, z: -45, yOff: 1.7, patrol: 4.5 },
+      { type: 'barrel', x: 30, z: -24, yOff: 7.2, patrol: 0 }, // 2-ci qüllənin üstündə çəllək
+      { type: 'target', x: -20, z: -56, yOff: 2.2, patrol: 5.0 },
+      { type: 'barrel', x: -48, z: -64, yOff: 9.7, patrol: 0 }, // 3-cü qüllənin üstündə çəllək
+      { type: 'target', x: 24, z: -68, yOff: 2.4, patrol: 5.5 },
     ];
 
     configs.forEach((cfg, idx) => {
+      const y = this.getTerrainHeight(cfg.x, cfg.z) + cfg.yOff;
+      const pos = new THREE.Vector3(cfg.x, y, cfg.z);
       if (cfg.type === 'barrel') {
-        this._spawnBarrel(cfg.pos, idx);
+        this._spawnBarrel(pos, `barrel-${idx}`);
       } else {
-        this._spawnBullseyeTarget(cfg.pos, cfg.patrol, idx);
+        this._spawnBullseyeTarget(pos, cfg.patrol, `target-${idx}`);
       }
     });
   }
@@ -213,14 +678,14 @@ export class World {
       metalness: 0.4,
     });
 
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 1.35, 18), redMat);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 1.35, 16), redMat);
     body.position.y = 0.675;
     body.castShadow = true;
     body.receiveShadow = true;
 
-    const topBand = new THREE.Mesh(new THREE.CylinderGeometry(0.495, 0.495, 0.12, 18), bandMat);
+    const topBand = new THREE.Mesh(new THREE.CylinderGeometry(0.495, 0.495, 0.12, 16), bandMat);
     topBand.position.y = 1.05;
-    const botBand = new THREE.Mesh(new THREE.CylinderGeometry(0.495, 0.495, 0.12, 18), bandMat);
+    const botBand = new THREE.Mesh(new THREE.CylinderGeometry(0.495, 0.495, 0.12, 16), bandMat);
     botBand.position.y = 0.3;
 
     group.add(body, topBand, botBand);
@@ -250,19 +715,8 @@ export class World {
     const group = new THREE.Group();
     group.position.copy(basePos);
 
-    const frameMat = new THREE.MeshStandardMaterial({
-      color: 0x252b33,
-      metalness: 0.7,
-      roughness: 0.4,
-    });
-    const outerMat = new THREE.MeshStandardMaterial({
-      color: 0xe9ecef,
-      roughness: 0.6,
-    });
-    const midMat = new THREE.MeshStandardMaterial({
-      color: 0x1c7ed6,
-      roughness: 0.5,
-    });
+    const outerMat = new THREE.MeshStandardMaterial({ color: 0xe9ecef, roughness: 0.6 });
+    const midMat = new THREE.MeshStandardMaterial({ color: 0x1c7ed6, roughness: 0.5 });
     const coreMat = new THREE.MeshStandardMaterial({
       color: 0xf03e3e,
       emissive: 0x5c0a0a,
@@ -270,17 +724,17 @@ export class World {
       roughness: 0.4,
     });
 
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.3, 10), frameMat);
-    post.position.y = -0.65;
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.4, 10), this.mats.steel);
+    post.position.y = -0.7;
 
-    const board = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.12, 24), outerMat);
+    const board = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.74, 0.12, 22), outerMat);
     board.rotation.x = Math.PI / 2;
     board.castShadow = true;
 
-    const midRing = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.14, 24), midMat);
+    const midRing = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.14, 22), midMat);
     midRing.rotation.x = Math.PI / 2;
 
-    const bullseye = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.16, 20), coreMat);
+    const bullseye = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.16, 18), coreMat);
     bullseye.rotation.x = Math.PI / 2;
 
     group.add(post, board, midRing, bullseye);
@@ -308,38 +762,168 @@ export class World {
   }
 
   /**
-   * Hədəfə dəydikdə onu zərərsizləşdirir və hissəcik/partlayış yaradır.
+   * 5 ədəd 3D Düşmən Dronu (uzaq və hündür nöqtələrdə asılmış/yavaş patrul edən)
+   */
+  _buildEnemyDrones() {
+    const droneConfigs = [
+      // 1. Sağ orta qüllənin (#2) üstündə yavaş dövrə vuran dron
+      { x: 30, z: -24, altAboveTerrain: 12.8, radiusX: 4.5, radiusZ: 3.5, speed: 0.35 },
+      // 2. Sol hündür qüllənin (#3) üstündə asılmış və yavaş yellənən dron
+      { x: -48, z: -64, altAboveTerrain: 15.5, radiusX: 2.0, radiusZ: 1.5, speed: 0.22 },
+      // 3. Mərkəzi dərə/təpə üzərində yavaş patrul edən dron
+      { x: 6, z: -62, altAboveTerrain: 11.5, radiusX: 9.0, radiusZ: 3.0, speed: 0.28 },
+      // 4. Radar Qülləsinin yaxınlığında mühafizə dronu
+      { x: -10, z: -88, altAboveTerrain: 17.5, radiusX: 6.5, radiusZ: 5.5, speed: 0.32 },
+      // 5. Sağ uzaq 12m-lik qüllə (#4) və təpə üzərində yüksək dron
+      { x: 48, z: -76, altAboveTerrain: 18.0, radiusX: 4.0, radiusZ: 4.0, speed: 0.25 },
+    ];
+
+    droneConfigs.forEach((cfg, idx) => {
+      const baseTerrain = this.getTerrainHeight(cfg.x, cfg.z);
+      const centerPos = new THREE.Vector3(cfg.x, baseTerrain + cfg.altAboveTerrain, cfg.z);
+      this._spawnEnemyDrone(centerPos, cfg, idx);
+    });
+  }
+
+  _spawnEnemyDrone(centerPos, cfg, idx) {
+    const group = new THREE.Group();
+    group.position.copy(centerPos);
+
+    const chassisMat = new THREE.MeshStandardMaterial({
+      color: 0x1e2229,
+      metalness: 0.78,
+      roughness: 0.32,
+    });
+    const accentMat = new THREE.MeshStandardMaterial({
+      color: 0xd9480f,
+      metalness: 0.4,
+      roughness: 0.45,
+    });
+    const eyeMat = new THREE.MeshStandardMaterial({
+      color: 0xff2222,
+      emissive: 0xff0000,
+      emissiveIntensity: 1.8,
+      roughness: 0.15,
+    });
+    const rotorMat = new THREE.MeshStandardMaterial({
+      color: 0xced4da,
+      transparent: true,
+      opacity: 0.55,
+      metalness: 0.6,
+      roughness: 0.3,
+    });
+
+    // Mərkəzi dron gövdəsi
+    const core = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.38, 1.35), chassisMat);
+    core.castShadow = true;
+    const topArmor = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.62, 0.22, 8), accentMat);
+    topArmor.position.y = 0.28;
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), eyeMat);
+    eye.position.set(0, -0.05, 0.68);
+    group.add(core, topArmor, eye);
+
+    // 4 qol və fırlanan pər (Rotor)
+    const rotors = [];
+    const armAngles = [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4];
+    armAngles.forEach((ang) => {
+      const armPivot = new THREE.Group();
+      armPivot.rotation.y = ang;
+
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 1.45), chassisMat);
+      arm.position.z = 0.78;
+      armPivot.add(arm);
+
+      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.22, 10), accentMat);
+      pod.position.set(0, 0.1, 1.42);
+      armPivot.add(pod);
+
+      // Fırlanan pər qrupu
+      const rotorGroup = new THREE.Group();
+      rotorGroup.position.set(0, 0.24, 1.42);
+
+      const blade1 = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.02, 0.1), rotorMat);
+      const blade2 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, 0.95), rotorMat);
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.01, 14), rotorMat);
+      rotorGroup.add(blade1, blade2, disc);
+
+      armPivot.add(rotorGroup);
+      group.add(armPivot);
+      rotors.push(rotorGroup);
+    });
+
+    this.scene.add(group);
+
+    const droneTarget = {
+      id: `drone-${idx}`,
+      type: 'drone',
+      group,
+      hitMesh: core,
+      basePos: centerPos.clone(),
+      radiusX: cfg.radiusX,
+      radiusZ: cfg.radiusZ,
+      speed: cfg.speed,
+      phase: idx * 1.35,
+      rotors,
+      alive: true,
+      respawnTimer: 0,
+    };
+
+    core.userData.targetRef = droneTarget;
+    topArmor.userData.targetRef = droneTarget;
+    eye.userData.targetRef = droneTarget;
+    eye.userData.isHeadshot = true;
+
+    this.shootableMeshes.push(core, topArmor, eye);
+    this.targets.push(droneTarget);
+    this.drones.push(droneTarget);
+  }
+
+  /**
+   * Hədəfə, çəlləyə, drona və ya radar nüvəsinə dəymə
    */
   hitTarget(targetObj, hitPoint, isBullseye = false) {
     if (!targetObj.alive) return { hit: false, exploded: false };
 
     targetObj.alive = false;
     targetObj.group.visible = false;
-    targetObj.respawnTimer = targetObj.type === 'barrel' ? 6.5 : 5.0;
+
+    if (targetObj.type === 'drone') {
+      targetObj.respawnTimer = 8.0;
+      const center = targetObj.group.position.clone();
+      this.spawnExplosion(center, 1.45);
+      return { hit: true, exploded: true, type: 'drone', points: 300, center };
+    }
+
+    if (targetObj.type === 'radar') {
+      targetObj.respawnTimer = 10.0;
+      const center = hitPoint.clone();
+      this.spawnExplosion(center, 1.7);
+      return { hit: true, exploded: true, type: 'radar', points: 250, center };
+    }
 
     if (targetObj.type === 'barrel') {
+      targetObj.respawnTimer = 6.5;
       const center = targetObj.group.position.clone().add(new THREE.Vector3(0, 0.7, 0));
       this.spawnExplosion(center, 1.35);
-      return { hit: true, exploded: true, points: 150, center };
-    } else {
-      this.spawnImpactSparks(hitPoint, isBullseye ? 0xff4d4f : 0x4dabf7, 18);
-      return {
-        hit: true,
-        exploded: false,
-        points: isBullseye ? 200 : 100,
-        bullseye: isBullseye,
-      };
+      return { hit: true, exploded: true, type: 'barrel', points: 150, center };
     }
+
+    targetObj.respawnTimer = 5.0;
+    this.spawnImpactSparks(hitPoint, isBullseye ? 0xff4d4f : 0x4dabf7, 18);
+    return {
+      hit: true,
+      exploded: false,
+      type: 'target',
+      points: isBullseye ? 200 : 100,
+      bullseye: isBullseye,
+    };
   }
 
-  /**
-   * Lülədən hədəfə gedən səsdən sürətli mərmi izi (tracer)
-   */
   spawnTracer(startPos, endPos) {
     const dist = startPos.distanceTo(endPos);
     if (dist < 0.5) return;
 
-    const geo = new THREE.CylinderGeometry(0.012, 0.012, dist, 6);
+    const geo = new THREE.CylinderGeometry(0.014, 0.014, dist, 6);
     geo.rotateX(Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({
       color: 0xffe082,
@@ -355,9 +939,6 @@ export class World {
     this.tracers.push({ mesh, life: 0.14, maxLife: 0.14 });
   }
 
-  /**
-   * Səthə dəymə qığılcımları
-   */
   spawnImpactSparks(position, color = 0xffbe55, count = 12) {
     const geo = new THREE.BoxGeometry(0.06, 0.06, 0.06);
     for (let i = 0; i < count; i++) {
@@ -386,17 +967,14 @@ export class World {
     }
   }
 
-  /**
-   * Alov, tüstü və şok işığı ilə 3D partlayış effekti
-   */
   spawnExplosion(position, scale = 1.0) {
-    const flashLight = new THREE.PointLight(0xff7722, 18 * scale, 22);
+    const flashLight = new THREE.PointLight(0xff7722, 18 * scale, 26);
     flashLight.position.copy(position);
     this.scene.add(flashLight);
 
-    const sphereGeo = new THREE.SphereGeometry(0.35 * scale, 12, 12);
-    for (let i = 0; i < 28; i++) {
-      const isSmoke = i > 16;
+    const sphereGeo = new THREE.SphereGeometry(0.38 * scale, 12, 12);
+    for (let i = 0; i < 30; i++) {
+      const isSmoke = i > 17;
       const mat = new THREE.MeshBasicMaterial({
         color: isSmoke ? 0x2b2d30 : i % 2 === 0 ? 0xff922b : 0xff4d00,
         transparent: true,
@@ -406,7 +984,7 @@ export class World {
       mesh.position.copy(position);
       this.scene.add(mesh);
 
-      const speed = isSmoke ? 4 + Math.random() * 5 : 8 + Math.random() * 11;
+      const speed = isSmoke ? 4 + Math.random() * 5 : 8 + Math.random() * 12;
       const dir = new THREE.Vector3(
         Math.random() - 0.5,
         Math.random() * 0.9 + 0.15,
@@ -417,9 +995,9 @@ export class World {
         mesh,
         velocity: dir.multiplyScalar(speed),
         gravity: isSmoke ? -1.5 : 14,
-        life: isSmoke ? 1.15 + Math.random() * 0.5 : 0.55 + Math.random() * 0.3,
-        maxLife: isSmoke ? 1.6 : 0.85,
-        scaleGrow: isSmoke ? 2.4 : 0.5,
+        life: isSmoke ? 1.2 + Math.random() * 0.5 : 0.6 + Math.random() * 0.3,
+        maxLife: isSmoke ? 1.7 : 0.9,
+        scaleGrow: isSmoke ? 2.5 : 0.5,
         light: i === 0 ? flashLight : null,
       });
     }
@@ -429,8 +1007,24 @@ export class World {
     return this.targets.filter((t) => t.alive).length;
   }
 
+  getActiveDroneCount() {
+    return this.drones.filter((d) => d.alive).length;
+  }
+
   update(delta, elapsedTime) {
-    // Hədəflərin patrul hərəkəti və yenidən yaranması
+    // Radar qülləsinin fırlanması və mayak işığı
+    if (this.radarDishPivot) {
+      this.radarDishPivot.rotation.y += delta * 0.42;
+    }
+    if (this.radarTopBar) {
+      this.radarTopBar.rotation.y += delta * 2.4;
+    }
+    if (this.radarBeaconMat) {
+      const pulse = 0.6 + 1.8 * Math.max(0, Math.sin(elapsedTime * 3.8));
+      this.radarBeaconMat.emissiveIntensity = pulse;
+    }
+
+    // Hədəflərin, dronların və patrulun yenilənməsi
     for (const t of this.targets) {
       if (!t.alive) {
         t.respawnTimer -= delta;
@@ -441,12 +1035,29 @@ export class World {
         continue;
       }
 
-      if (t.patrolAmp > 0) {
+      if (t.type === 'drone') {
+        const angle = elapsedTime * t.speed + t.phase;
+        const nextX = t.basePos.x + Math.cos(angle) * t.radiusX;
+        const nextZ = t.basePos.z + Math.sin(angle * 0.8) * t.radiusZ;
+        const hoverY = t.basePos.y + Math.sin(elapsedTime * 1.9 + t.phase) * 0.55;
+
+        const vx = nextX - t.group.position.x;
+        const vz = nextZ - t.group.position.z;
+        t.group.position.set(nextX, hoverY, nextZ);
+
+        // Hərəkət istiqamətinə doğru yüngül əyilmə
+        t.group.rotation.y = Math.atan2(vx, vz);
+        t.group.rotation.x = 0.06;
+
+        for (const r of t.rotors) {
+          r.rotation.y += delta * 28;
+        }
+      } else if (t.patrolAmp > 0) {
         t.group.position.x = t.basePos.x + Math.sin(elapsedTime * 1.1 + t.phase) * t.patrolAmp;
       }
     }
 
-    // Mərmi izlərinin sönməsi
+    // Mərmi izləri
     for (let i = this.tracers.length - 1; i >= 0; i--) {
       const tr = this.tracers[i];
       tr.life -= delta;
@@ -459,7 +1070,7 @@ export class World {
       }
     }
 
-    // Partlayış və qığılcım hissəcikləri
+    // Hissəciklər
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= delta;
