@@ -11,6 +11,7 @@ import { BallisticPanel } from './BallisticPanel.js';
 import { BulletSystem } from './BulletSystem.js';
 import { UnitCircleRadar } from './UnitCircleRadar.js';
 import { GamificationManager } from './GamificationManager.js';
+import { MissionManager } from './MissionManager.js';
 
 // --- DOM Elementləri ---
 const menuOverlay = document.getElementById('menu-overlay');
@@ -140,6 +141,23 @@ const gamification = new GamificationManager(audio, {
     updateHUD();
   },
 });
+
+let missionStartedOnce = false;
+let suppressPauseMenu = false;
+
+const missionManager = new MissionManager({
+  onStartMission: (missionNum) => {
+    audio.init();
+    world.setActiveMission(missionNum);
+    missionManager.updateHUDProgress(world.getMissionProgress(missionNum));
+    ammo = MAX_AMMO;
+    isReloading = false;
+    resetLockOn();
+    updateHUD();
+    controls.lock();
+    showToast(`${missionManager.getMissionConfig(missionNum).name} BAŞLADI!`);
+  },
+});
 const _playerBasePos = new THREE.Vector3();
 const _vizTargetPos = new THREE.Vector3();
 
@@ -210,7 +228,8 @@ function updateHUD() {
   hudScore.textContent = String(score);
   const acc = shotsFired === 0 ? 100 : Math.round((shotsHit / shotsFired) * 100);
   hudAccuracy.textContent = `${acc}%`;
-  hudTargets.textContent = `${world.getActiveDroneCount()} / ${world.getActiveTargetCount()}`;
+  const prog = world.getMissionProgress(missionManager.currentMission);
+  hudTargets.textContent = `${prog.remaining} / ${prog.total}`;
   hudAmmo.textContent = String(ammo);
 
   if (isReloading) {
@@ -351,6 +370,12 @@ function resetLockOn() {
 
 function getTargetLabel(targetObj) {
   switch (targetObj.type) {
+    case 'training':
+      return `TƏLİM (${targetObj.fixedAngleDeg}°)`;
+    case 'towerRadar':
+      return 'QÜLLƏ RADARI';
+    case 'bossGen':
+      return 'DİRİJABL GENERATORU';
     case 'orbit':
       return 'ORBİT HƏDƏFİ';
     case 'drone':
@@ -453,6 +478,8 @@ function updateLockOn(deltaTime, scopeActive) {
         angleDeg,
         targetType: foundTarget.type,
         unitCircleInfo,
+        missionNumber: missionManager.currentMission,
+        fixedAngleDeg: foundTarget.fixedAngleDeg ?? null,
       });
     } else {
       lockedTarget = null;
@@ -625,7 +652,13 @@ function fireShot() {
       flashHitmarker();
 
       const multTag = mult > 1 ? ' [2x HİPER-LAZER]' : '';
-      if (outcome.type === 'orbit') {
+      if (outcome.type === 'bossGen') {
+        showToast(`DİRİJABL GENERATORU MƏHV EDİLDİ! +${totalPoints} XAL · +${gainedXP} XP${multTag}`);
+      } else if (outcome.type === 'towerRadar') {
+        showToast(`QÜLLƏ RADARI MƏHV EDİLDİ! +${totalPoints} XAL · +${gainedXP} XP${multTag}`);
+      } else if (outcome.type === 'training') {
+        showToast(`TƏLİM HƏDƏFİ VURULDU! +${totalPoints} XAL · +${gainedXP} XP${multTag}`);
+      } else if (outcome.type === 'orbit') {
         showToast(`VAHİD ÇEVRƏ ORBİT HƏDƏFİ MƏHV EDİLDİ! +${totalPoints} XAL · +${gainedXP} XP${multTag}`);
       } else if (outcome.type === 'drone') {
         showToast(`DÜŞMƏN DRONU PARTLADILDI! +${totalPoints} XAL · +${gainedXP} XP${multTag}`);
@@ -642,6 +675,29 @@ function fireShot() {
       setAiming(false);
       resetLockOn();
       updateHUD();
+
+      const prog = world.getMissionProgress(missionManager.currentMission);
+      missionManager.updateHUDProgress(prog);
+
+      if (prog.remaining === 0) {
+        if (missionManager.currentMission < 4) {
+          audio.playRankUp();
+          const nextM = missionManager.currentMission + 1;
+          suppressPauseMenu = true;
+          document.exitPointerLock();
+          missionManager.showBriefing(nextM);
+          return;
+        } else {
+          world.triggerBossDestruction();
+          audio.playExplosion(12);
+          audio.playRankUp();
+          suppressPauseMenu = true;
+          document.exitPointerLock();
+          missionManager.showBriefing(4, 'victory');
+          return;
+        }
+      }
+
       if (ammo === 0 && !isReloading) {
         reloadWeapon();
       }
@@ -683,11 +739,18 @@ function updateRangefinder() {
 // --- Hadisə Dinləyiciləri ---
 startBtn.addEventListener('click', () => {
   audio.init();
+  if (!missionStartedOnce) {
+    missionStartedOnce = true;
+    menuOverlay.classList.add('hidden');
+    missionManager.showBriefing(1);
+    return;
+  }
   controls.lock();
 });
 
 controls.addEventListener('lock', () => {
   ballisticCursorMode = false;
+  suppressPauseMenu = false;
   menuOverlay.classList.add('hidden');
   hud.classList.remove('hidden');
   if (!isAiming) {
@@ -699,6 +762,17 @@ controls.addEventListener('lock', () => {
 
 controls.addEventListener('unlock', () => {
   if (ballisticCursorMode) {
+    Object.keys(keyStates).forEach((k) => {
+      keyStates[k] = false;
+    });
+    return;
+  }
+  if (suppressPauseMenu || missionManager.isBriefingOpen) {
+    suppressPauseMenu = false;
+    setAiming(false);
+    scopeOverlay.classList.add('hidden');
+    crosshair.classList.add('hidden');
+    hud.classList.add('hidden');
     Object.keys(keyStates).forEach((k) => {
       keyStates[k] = false;
     });
@@ -716,6 +790,11 @@ controls.addEventListener('unlock', () => {
 
 document.addEventListener('keydown', (e) => {
   keyStates[e.code] = true;
+
+  if (missionManager.isBriefingOpen && e.code === 'Enter') {
+    missionManager.startCurrentMission();
+    return;
+  }
 
   // Ballistik Hesablama Paneli açıqdırsa 1-4 və Tab idarəetməsi
   if (ballisticPanel.isOpen) {
@@ -841,6 +920,17 @@ function animate() {
   const deltaTime = Math.min(0.05, clock.getDelta());
   const inBulletCam = bulletSystem.isBulletCamActive();
   gamification.update(deltaTime);
+
+  const bossTimedOut = missionManager.tickTimer(
+    deltaTime,
+    !controls.isLocked || inBulletCam
+  );
+  if (bossTimedOut) {
+    audio.playWarningBuzzer();
+    suppressPauseMenu = true;
+    document.exitPointerLock();
+    missionManager.showBriefing(4, 'timeout');
+  }
 
   if (fireCooldown > 0) {
     fireCooldown = Math.max(0, fireCooldown - deltaTime);
@@ -968,7 +1058,8 @@ function animate() {
   if (now - fpsLastTime >= 500) {
     const fps = Math.round((fpsFrames * 1000) / (now - fpsLastTime));
     hudFps.textContent = String(fps);
-    hudTargets.textContent = `${world.getActiveDroneCount()} / ${world.getActiveTargetCount()}`;
+    const prog = world.getMissionProgress(missionManager.currentMission);
+  hudTargets.textContent = `${prog.remaining} / ${prog.total}`;
     fpsFrames = 0;
     fpsLastTime = now;
   }

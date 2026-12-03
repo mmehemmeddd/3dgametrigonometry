@@ -97,31 +97,51 @@ export class BallisticPanel {
    */
   openForTarget(
     targetId,
-    { horizDist, absHeight, hypDist, angleDeg, targetType = 'target', unitCircleInfo = null }
+    {
+      horizDist,
+      absHeight,
+      hypDist,
+      angleDeg,
+      targetType = 'target',
+      unitCircleInfo = null,
+      missionNumber = 1,
+      fixedAngleDeg = null,
+    }
   ) {
     const isNewTarget = !this.isOpen || this.currentTargetId !== targetId;
     this.isOpen = true;
     this.panelEl.classList.remove('hidden');
 
-    this.valXEl.textContent = `${horizDist.toFixed(1)} m`;
-    this.valYEl.textContent = `${absHeight.toFixed(1)} m`;
-    this.valDEl.textContent = `${hypDist.toFixed(1)} m`;
+    // Missiya 1 təlim hədəflərində təmiz 30/45/60° uyğunluğu göstər
+    let dispX = horizDist;
+    let dispY = absHeight;
+    let dispD = hypDist;
+    if (missionNumber === 1 && fixedAngleDeg) {
+      dispY = dispX * Math.tan(THREE.MathUtils.degToRad(fixedAngleDeg));
+      dispD = Math.hypot(dispX, dispY);
+    }
+
+    this.valXEl.textContent = `${dispX.toFixed(1)} m`;
+    this.valYEl.textContent = `${dispY.toFixed(1)} m`;
+    this.valDEl.textContent = `${dispD.toFixed(1)} m`;
 
     if (isNewTarget) {
       this.currentTargetId = targetId;
       this.solvedCorrectly = false;
       this.hasSelectedAnswer = false;
       this.selectedOption = null;
-      this.trueAngleDeg = angleDeg;
+      this.trueAngleDeg = fixedAngleDeg ?? angleDeg;
       this.selectedAngleDeg = 0;
       this.onSelectAngle(0, false);
       this._generateChallenge({
-        horizDist,
-        absHeight,
-        hypDist,
-        angleDeg,
+        horizDist: dispX,
+        absHeight: dispY,
+        hypDist: dispD,
+        angleDeg: fixedAngleDeg ?? angleDeg,
         targetType,
         unitCircleInfo,
+        missionNumber,
+        fixedAngleDeg,
       });
     }
   }
@@ -137,15 +157,40 @@ export class BallisticPanel {
     this.panelEl.classList.add('hidden');
   }
 
-  _generateChallenge({ horizDist, absHeight, hypDist, angleDeg, targetType, unitCircleInfo }) {
+  _generateChallenge({
+    horizDist,
+    absHeight,
+    hypDist,
+    angleDeg,
+    targetType,
+    unitCircleInfo,
+    missionNumber = 1,
+    fixedAngleDeg = null,
+  }) {
     this.questionCounter += 1;
     const trueDeg = Math.round(angleDeg);
     const absDeg = Math.max(1, Math.round(Math.abs(angleDeg)));
 
     let options = [];
 
-    if (targetType === 'orbit' && unitCircleInfo) {
-      // Sual Tipi 3: 3D Vahid Çevrə Radarı — Rübə uyğun Radian seçimi
+    if (missionNumber === 1 && fixedAngleDeg) {
+      // Missiya 1 (Təlim): Yalnız 30°, 45°, 60° (və 15°) bucaqları
+      this.modeEl.textContent = 'MİSSİYA 1 · TƏLİM (θ)';
+      this.questionEl.innerHTML =
+        `Katetlər <b>x = ${horizDist.toFixed(1)} m</b>, <b>y = ${absHeight.toFixed(1)} m</b> verilmişdir. ` +
+        `Düzgün yüksəliş bucağını (<b>30° / 45° / 60°</b>) seçin:`;
+
+      const trainingAngles = [15, 30, 45, 60];
+      options = trainingAngles.map((deg) => ({
+        label: `θ = ${deg}°`,
+        angleDeg: deg,
+        isCorrect: deg === fixedAngleDeg,
+      }));
+    } else if (
+      (targetType === 'orbit' || (missionNumber === 4 && this.questionCounter % 3 === 0)) &&
+      unitCircleInfo
+    ) {
+      // Sual Tipi 3: 3D Vahid Çevrə Radarı — Rübə uyğun Radian seçimi (Missiya 3 və Missiya 4-ün 3-cü generatoru)
       const targetItem = unitCircleInfo.snapped;
       this.modeEl.textContent = `VAHİD ÇEVRƏ · ${targetItem.quadrant} RÜB`;
       this.questionEl.innerHTML =
@@ -186,7 +231,12 @@ export class BallisticPanel {
         [options[i], options[j]] = [options[j], options[i]];
       }
     } else {
-      const useRatioMode = this.questionCounter % 2 === 0;
+      const useRatioMode =
+        missionNumber === 2 || targetType === 'towerRadar'
+          ? true
+          : missionNumber === 4
+            ? this.questionCounter % 2 === 0
+            : this.questionCounter % 2 === 0;
 
       if (!useRatioMode) {
       // Sual Tipi 1: Yüksəliş bucağı (θ) seçimi

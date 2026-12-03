@@ -155,8 +155,8 @@
             <span id="hud-accuracy" class="hud-value">100%</span>
           </div>
           <div class="hud-card">
-            <span class="hud-label">DRON / HƏDƏF</span>
-            <span id="hud-targets" class="hud-value">5 / 18</span>
+            <span class="hud-label">QALAN HƏDƏF</span>
+            <span id="hud-targets" class="hud-value">3 / 3</span>
           </div>
         </div>
 
@@ -212,6 +212,16 @@
         </div>
 
         <div id="toast-feed"></div>
+
+        <!-- Yuxarı Mərkəz Missiya İrəliləyişi və Boss Taymeri -->
+        <div id="hud-mission-bar">
+          <div class="mb-hud-title" id="hud-mission-title">MİSSİYA 1 · TƏLİM</div>
+          <div class="mb-hud-progress" id="hud-mission-progress">Hədəf: 0 / 3</div>
+          <div id="hud-boss-timer-wrap" class="mb-boss-timer hidden">
+            <span>BOSS VAXTI:</span>
+            <strong id="hud-boss-timer">01:30</strong>
+          </div>
+        </div>
 
         <!-- Vizual Düstur İpucu Paneli (XP ilə açılır) -->
         <aside id="formula-hint-modal" class="hidden" aria-label="Vizual Düstur İpucu">
@@ -374,6 +384,18 @@
 
           <button id="start-btn" type="button">OYUNA BAŞLA</button>
           <div class="menu-hint">Pauza üçün <b>ESC</b> düyməsini sıxın</div>
+        </div>
+      </div>
+
+      <!-- Hər Missiyadan Əvvəl 1 Cümləlik Vizual Düstur Xatırlatması -->
+      <div id="mission-briefing" class="hidden">
+        <div class="mb-card">
+          <div id="mb-badge" class="menu-badge">MƏRHƏLƏ 1 / 4</div>
+          <h2 id="mb-title">MİSSİYA 1 · TƏLİM</h2>
+          <p id="mb-objective" class="mb-objective"></p>
+          <div id="mb-diagram" class="mb-diagram"></div>
+          <p id="mb-reminder" class="mb-reminder"></p>
+          <button id="mb-start-btn" type="button" class="mb-start-btn">MİSSİYA 1-Ə BAŞLA</button>
         </div>
       </div>
     </div>

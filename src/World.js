@@ -27,6 +27,10 @@ export class World {
     this.radarDishPivot = null;
     this.radarTopBar = null;
     this.radarBeaconMat = null;
+    this.bossAirship = null;
+    this.bossProps = [];
+    this.bossAngle = 0;
+    this.activeMission = 1;
 
     this._initMaterials();
     this._buildTerrain();
@@ -39,6 +43,11 @@ export class World {
     this._buildTargetsAndBarrels();
     this._buildEnemyDrones();
     this._buildOrbitalTargets();
+    this._buildMission1Targets();
+    this._buildMission2TowerRadars();
+    this._buildBossAirship();
+
+    this.setActiveMission(1);
 
     this.scene.add(this.collisionGroup);
     this.scene.add(this.visualGroup);
@@ -924,6 +933,7 @@ export class World {
       const orbitTarget = {
         id: `orbit-${idx}`,
         type: 'orbit',
+        missionId: 3,
         group,
         hitMesh: core,
         ringA,
@@ -933,7 +943,7 @@ export class World {
         orbitStartAngle: cfg.angle,
         orbitSpeed: cfg.speed,
         alive: true,
-        respawnTimer: 0,
+        respawnTimer: Infinity,
       };
 
       core.userData.targetRef = orbitTarget;
@@ -947,6 +957,279 @@ export class World {
   }
 
   /**
+   * Missiya 1 (Təlim): Yalnız 30°, 45°, 60° bucaqlarında 3 yaxın təlim hədəfi
+   */
+  _buildMission1Targets() {
+    const configs = [
+      // Başlanğıc mövqeyindən (0,0,16) dəqiq 30°, 45°, 60° yüksəliş bucaqları
+      { x: -15, y: 15.4, z: -6, fixedAngleDeg: 30, color: 0x00ff88 },
+      { x: 0, y: 22.0, z: -6, fixedAngleDeg: 45, color: 0xffd43b },
+      { x: 12, y: 31.2, z: 2.5, fixedAngleDeg: 60, color: 0xff6b6b },
+    ];
+
+    configs.forEach((cfg, idx) => {
+      const group = new THREE.Group();
+      group.position.set(cfg.x, cfg.y, cfg.z);
+
+      const frameMat = new THREE.MeshStandardMaterial({
+        color: 0x222831,
+        metalness: 0.8,
+        roughness: 0.3,
+      });
+      const glowMat = new THREE.MeshStandardMaterial({
+        color: cfg.color,
+        emissive: cfg.color,
+        emissiveIntensity: 0.9,
+        roughness: 0.25,
+      });
+
+      const board = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.2, 24), frameMat);
+      board.rotation.x = Math.PI / 2;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.08, 10, 28), glowMat);
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.26, 20), glowMat);
+      core.rotation.x = Math.PI / 2;
+
+      group.add(board, ring, core);
+      this.scene.add(group);
+
+      const m1Target = {
+        id: `m1-${idx}`,
+        type: 'training',
+        missionId: 1,
+        fixedAngleDeg: cfg.fixedAngleDeg,
+        group,
+        hitMesh: core,
+        basePos: group.position.clone(),
+        alive: true,
+        respawnTimer: Infinity,
+      };
+
+      board.userData.targetRef = m1Target;
+      ring.userData.targetRef = m1Target;
+      core.userData.targetRef = m1Target;
+      core.userData.isHeadshot = true;
+
+      this.shootableMeshes.push(board, ring, core);
+      this.targets.push(m1Target);
+    });
+  }
+
+  /**
+   * Missiya 2 (Yüksəklik): Hündür qüllələrin üstündə 3 ədəd Radar Modulu
+   */
+  _buildMission2TowerRadars() {
+    const towerCoords = [
+      { x: 30, z: -24, roofOff: 10.9 },  // Qüllə #2 (7.0m + 3.2m dam + 0.7)
+      { x: -48, z: -64, roofOff: 13.4 }, // Qüllə #3 (9.5m + dam)
+      { x: 50, z: -78, roofOff: 15.9 },  // Qüllə #4 (12.0m + dam)
+    ];
+
+    towerCoords.forEach((cfg, idx) => {
+      const ty = this.getTerrainHeight(cfg.x, cfg.z);
+      const group = new THREE.Group();
+      group.position.set(cfg.x, ty + cfg.roofOff, cfg.z);
+
+      const dishPivot = new THREE.Group();
+      const stand = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.28, 1.4, 10),
+        this.mats.steel
+      );
+      const dish = new THREE.Mesh(
+        new THREE.SphereGeometry(1.5, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.45),
+        this.mats.radarWhite
+      );
+      dish.rotation.x = Math.PI * 0.42;
+      dish.position.y = 0.8;
+
+      const coreMat = new THREE.MeshStandardMaterial({
+        color: 0x00b4ff,
+        emissive: 0x0088ff,
+        emissiveIntensity: 1.4,
+        roughness: 0.2,
+      });
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 14), coreMat);
+      core.position.set(0, 1.0, 0.9);
+
+      dishPivot.add(dish, core);
+      group.add(stand, dishPivot);
+      this.scene.add(group);
+
+      const radarTarget = {
+        id: `m2-radar-${idx}`,
+        type: 'towerRadar',
+        missionId: 2,
+        group,
+        dishPivot,
+        hitMesh: core,
+        alive: true,
+        respawnTimer: Infinity,
+      };
+
+      dish.userData.targetRef = radarTarget;
+      core.userData.targetRef = radarTarget;
+      core.userData.isHeadshot = true;
+
+      this.shootableMeshes.push(dish, core);
+      this.targets.push(radarTarget);
+    });
+  }
+
+  /**
+   * Missiya 4 (Boss Döyüşü): Səmada dövrə vuran nəhəng Komanda Dirijablı (3 enerji generatoru ilə)
+   */
+  _buildBossAirship() {
+    const airship = new THREE.Group();
+    this.bossAirship = airship;
+
+    const hullMat = new THREE.MeshStandardMaterial({
+      color: 0x3b424c,
+      metalness: 0.65,
+      roughness: 0.38,
+    });
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: 0xc92a2a,
+      metalness: 0.45,
+      roughness: 0.45,
+    });
+    const gondolaMat = new THREE.MeshStandardMaterial({
+      color: 0x1e2228,
+      metalness: 0.78,
+      roughness: 0.3,
+    });
+
+    // Nəhəng Dirijabl Gövdəsi (~28m uzunluq)
+    const hullGeo = new THREE.SphereGeometry(4.2, 28, 20);
+    hullGeo.scale(3.3, 1.0, 1.0);
+    const hull = new THREE.Mesh(hullGeo, hullMat);
+    hull.castShadow = true;
+    airship.add(hull);
+
+    // Zirehli kəmərlər
+    [-7, 0, 7].forEach((x) => {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(3.85, 0.22, 10, 28), trimMat);
+      band.rotation.y = Math.PI / 2;
+      band.position.x = x;
+      const scaleF = x === 0 ? 1.12 : 0.92;
+      band.scale.set(scaleF, scaleF, 1);
+      airship.add(band);
+    });
+
+    // Quyruq stabilizatorları
+    const topFin = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.2, 0.28), trimMat);
+    topFin.position.set(-10.5, 3.6, 0);
+    const leftFin = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.28, 3.2), trimMat);
+    leftFin.position.set(-10.5, 0, 3.2);
+    const rightFin = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.28, 3.2), trimMat);
+    rightFin.position.set(-10.5, 0, -3.2);
+    airship.add(topFin, leftFin, rightFin);
+
+    // Alt Komanda Gondolası
+    const gondola = new THREE.Mesh(new THREE.BoxGeometry(9.5, 2.2, 2.8), gondolaMat);
+    gondola.position.set(0.5, -4.6, 0);
+    airship.add(gondola);
+
+    // Yan fırlanan pərlər
+    [-2.4, 2.4].forEach((zOff) => {
+      const propPivot = new THREE.Group();
+      propPivot.position.set(-1.5, -4.4, zOff);
+      const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.15, 2.4, 0.28), trimMat);
+      const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.28, 2.4), trimMat);
+      propPivot.add(b1, b2);
+      airship.add(propPivot);
+      this.bossProps.push(propPivot);
+    });
+
+    // 3 Enerji Generatoru (Burun, Mərkəz Reaktor, Quyruq)
+    const genSpecs = [
+      { id: 'boss-gen-0', pos: new THREE.Vector3(10.5, -1.8, 0), color: 0x00e5ff },
+      { id: 'boss-gen-1', pos: new THREE.Vector3(0.5, -6.2, 0), color: 0xff4d4f },
+      { id: 'boss-gen-2', pos: new THREE.Vector3(-9.5, -1.8, 0), color: 0xff922b },
+    ];
+
+    genSpecs.forEach((gs) => {
+      const genGroup = new THREE.Group();
+      genGroup.position.copy(gs.pos);
+
+      const coreMat = new THREE.MeshStandardMaterial({
+        color: gs.color,
+        emissive: gs.color,
+        emissiveIntensity: 1.7,
+        roughness: 0.18,
+      });
+      const cageMat = new THREE.MeshStandardMaterial({
+        color: 0xe9ecef,
+        metalness: 0.85,
+        roughness: 0.25,
+      });
+
+      const core = new THREE.Mesh(new THREE.SphereGeometry(1.15, 16, 16), coreMat);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.1, 10, 24), cageMat);
+      genGroup.add(core, ring);
+      airship.add(genGroup);
+
+      const genTarget = {
+        id: gs.id,
+        type: 'bossGen',
+        missionId: 4,
+        group: genGroup,
+        hitMesh: core,
+        ring,
+        alive: true,
+        respawnTimer: Infinity,
+      };
+
+      core.userData.targetRef = genTarget;
+      core.userData.isHeadshot = true;
+      ring.userData.targetRef = genTarget;
+
+      this.shootableMeshes.push(core, ring);
+      this.targets.push(genTarget);
+    });
+
+    airship.position.set(0, 36, -42);
+    this.scene.add(airship);
+  }
+
+  /**
+   * Aktiv missiyaya uyğun hədəfləri açır, digər missiya hədəflərini gizlədir.
+   */
+  setActiveMission(missionNum) {
+    this.activeMission = missionNum;
+    if (this.bossAirship) {
+      this.bossAirship.visible = missionNum === 4;
+    }
+
+    for (const t of this.targets) {
+      if (t.missionId) {
+        const match = t.missionId === missionNum;
+        t.alive = match;
+        t.group.visible = match;
+        t.respawnTimer = Infinity;
+      } else {
+        // Arxa plan əyləncə çəlləkləri/hədəfləri: diqqəti yayındırmamaq üçün gizli saxla
+        t.alive = false;
+        t.group.visible = false;
+      }
+    }
+  }
+
+  getMissionProgress(missionNum) {
+    const list = this.targets.filter((t) => t.missionId === missionNum);
+    const total = list.length;
+    const remaining = list.filter((t) => t.alive).length;
+    return { total, destroyed: total - remaining, remaining };
+  }
+
+  triggerBossDestruction() {
+    if (!this.bossAirship) return;
+    const center = this.bossAirship.position.clone();
+    this.spawnExplosion(center, 3.0);
+    this.spawnExplosion(center.clone().add(new THREE.Vector3(7, 1, 2)), 2.2);
+    this.spawnExplosion(center.clone().add(new THREE.Vector3(-7, -1, -2)), 2.2);
+    this.bossAirship.visible = false;
+  }
+
+  /**
    * Hədəfə, çəlləyə, drona və ya radar nüvəsinə dəymə
    */
   hitTarget(targetObj, hitPoint, isBullseye = false) {
@@ -955,8 +1238,29 @@ export class World {
     targetObj.alive = false;
     targetObj.group.visible = false;
 
+    if (targetObj.type === 'bossGen') {
+      targetObj.respawnTimer = Infinity;
+      const center = targetObj.hitMesh.getWorldPosition(new THREE.Vector3());
+      this.spawnExplosion(center, 2.0);
+      return { hit: true, exploded: true, type: 'bossGen', points: 500, center };
+    }
+
+    if (targetObj.type === 'towerRadar') {
+      targetObj.respawnTimer = Infinity;
+      const center = targetObj.group.position.clone();
+      this.spawnExplosion(center, 1.65);
+      return { hit: true, exploded: true, type: 'towerRadar', points: 300, center };
+    }
+
+    if (targetObj.type === 'training') {
+      targetObj.respawnTimer = Infinity;
+      const center = targetObj.group.position.clone();
+      this.spawnExplosion(center, 1.35);
+      return { hit: true, exploded: true, type: 'training', points: 200, center };
+    }
+
     if (targetObj.type === 'orbit') {
-      targetObj.respawnTimer = 7.5;
+      targetObj.respawnTimer = targetObj.missionId ? Infinity : 7.5;
       const center = targetObj.group.position.clone();
       this.spawnExplosion(center, 1.55);
       return { hit: true, exploded: true, type: 'orbit', points: 350, center };
@@ -1051,18 +1355,40 @@ export class World {
     const cz = playerBasePos ? playerBasePos.z : 16;
     const cy = playerBasePos ? playerBasePos.y : 0;
 
+    // Boss Dirijabl hərəkəti (Missiya 4)
+    if (this.bossAirship && this.bossAirship.visible) {
+      this.bossAngle += delta * 0.11;
+      const bx = Math.cos(this.bossAngle) * 46;
+      const bz = -30 + Math.sin(this.bossAngle) * 34;
+      const by = 35 + Math.sin(elapsedTime * 0.9) * 1.6;
+      const nextBx = Math.cos(this.bossAngle + 0.02) * 46;
+      const nextBz = -30 + Math.sin(this.bossAngle + 0.02) * 34;
+      this.bossAirship.position.set(bx, by, bz);
+      this.bossAirship.rotation.y = Math.atan2(-(nextBz - bz), nextBx - bx);
+      for (const prop of this.bossProps) {
+        prop.rotation.x += delta * 24;
+      }
+    }
+
     // Hədəflərin, dronların, orbit hədəflərinin və patrulun yenilənməsi
     for (const t of this.targets) {
       if (!t.alive) {
-        t.respawnTimer -= delta;
-        if (t.respawnTimer <= 0) {
-          t.alive = true;
-          t.group.visible = true;
+        if (Number.isFinite(t.respawnTimer)) {
+          t.respawnTimer -= delta;
+          if (t.respawnTimer <= 0) {
+            t.alive = true;
+            t.group.visible = true;
+          }
         }
         continue;
       }
 
-      if (t.type === 'orbit') {
+      if (t.type === 'towerRadar' && t.dishPivot) {
+        t.dishPivot.rotation.y += delta * 0.9;
+      } else if (t.type === 'bossGen' && t.ring) {
+        t.ring.rotation.x += delta * 2.2;
+        t.ring.rotation.y += delta * 1.6;
+      } else if (t.type === 'orbit') {
         const angle = t.orbitStartAngle + elapsedTime * t.orbitSpeed;
         const ox = cx + Math.cos(angle) * t.orbitRadius;
         const oz = cz - Math.sin(angle) * t.orbitRadius;
