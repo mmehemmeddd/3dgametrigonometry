@@ -26,6 +26,9 @@ const hudAmmo = document.getElementById('hud-ammo');
 const ammoStatus = document.getElementById('ammo-status');
 const scopeDistanceEl = document.getElementById('scope-distance');
 const scopeAngleEl = document.getElementById('scope-angle');
+const scopeAzimuthEl = document.getElementById('scope-azimuth');
+const lockReticleEl = document.getElementById('lock-reticle');
+const scopeLockStatusEl = document.getElementById('scope-lock-status');
 
 // --- Səhnə, Kamera və Renderer ---
 const scene = new THREE.Scene();
@@ -34,8 +37,8 @@ const fogColor = new THREE.Color(0xa6c4d9);
 scene.background = skyColor;
 scene.fog = new THREE.FogExp2(fogColor.getHex(), 0.0048);
 
-const NORMAL_FOV = 72;
-const SCOPE_FOV = 18;
+const NORMAL_FOV = 75;
+const SCOPE_FOV = 20;
 
 const camera = new THREE.PerspectiveCamera(
   NORMAL_FOV,
@@ -132,7 +135,13 @@ const keyStates = {};
 
 // --- Oyun Vəziyyəti ---
 let isAiming = false;
+let scopeToggleActive = false;
+let rightMouseDownAt = 0;
+let rightWasCancel = false;
 let adsFactor = 0;
+let timeScale = 1.0;
+let worldElapsedTime = 0;
+
 let ammo = 5;
 const MAX_AMMO = 5;
 let isReloading = false;
@@ -143,8 +152,17 @@ let score = 0;
 let shotsFired = 0;
 let shotsHit = 0;
 
+// Lock-on (Kilidlənmə) vəziyyəti
+let candidateTarget = null;
+let lockedTarget = null;
+let lockProgress = 0;
+let lockSoundPlayed = false;
+
 const raycaster = new THREE.Raycaster();
 const centerNDC = new THREE.Vector2(0, 0);
+const _camDir = new THREE.Vector3();
+const _targetWorldPos = new THREE.Vector3();
+const _toTargetDir = new THREE.Vector3();
 
 // FPS hesablayıcı
 let fpsFrames = 0;
@@ -281,11 +299,126 @@ function updatePlayerPhysics(deltaTime) {
   camera.position.copy(playerCapsule.end);
 }
 
+function setAiming(nextAiming) {
+  if (isAiming === nextAiming) return;
+  isAiming = nextAiming;
+  if (controls.isLocked) {
+    audio.playScopeToggle(nextAiming);
+  }
+  if (!nextAiming) {
+    scopeToggleActive = false;
+    resetLockOn();
+  }
+}
+
+function resetLockOn() {
+  candidateTarget = null;
+  lockedTarget = null;
+  lockProgress = 0;
+  lockSoundPlayed = false;
+  lockReticleEl.className = 'lock-idle';
+  scopeLockStatusEl.className = 'scope-lock-status';
+  scopeLockStatusEl.textContent = 'HƏDƏF AXTARILIR';
+}
+
+function getTargetLabel(targetObj) {
+  switch (targetObj.type) {
+    case 'drone':
+      return 'DRON';
+    case 'radar':
+      return 'RADAR';
+    case 'barrel':
+      return 'ÇƏLLƏK';
+    default:
+      return 'HƏDƏF';
+  }
+}
+
+function updateLockOn(deltaTime, scopeActive) {
+  if (!scopeActive) {
+    if (candidateTarget || lockedTarget || lockProgress > 0) {
+      resetLockOn();
+    }
+    return;
+  }
+
+  raycaster.setFromCamera(centerNDC, camera);
+  const hits = raycaster.intersectObjects(world.shootableMeshes, false);
+
+  let foundTarget = null;
+  let foundDist = 0;
+
+  if (hits.length > 0 && hits[0].object.userData.targetRef?.alive) {
+    foundTarget = hits[0].object.userData.targetRef;
+    foundDist = hits[0].distance;
+  } else {
+    // Hərəkətli dron və ya nazik hədəflər üçün mərkəzi dar konus yoxlaması
+    camera.getWorldDirection(_camDir);
+    let bestDot = 0.9985;
+
+    for (const t of world.targets) {
+      if (!t.alive) continue;
+      t.hitMesh.getWorldPosition(_targetWorldPos);
+      const dist = camera.position.distanceTo(_targetWorldPos);
+      _toTargetDir.subVectors(_targetWorldPos, camera.position).normalize();
+      const dot = _camDir.dot(_toTargetDir);
+
+      if (dot > bestDot) {
+        // Maneə arxasında olub-olmadığını yoxla
+        const blockingDist = hits.length > 0 ? hits[0].distance : Infinity;
+        if (blockingDist >= dist - 1.8) {
+          bestDot = dot;
+          foundTarget = t;
+          foundDist = dist;
+        }
+      }
+    }
+  }
+
+  if (foundTarget) {
+    if (foundTarget !== candidateTarget) {
+      candidateTarget = foundTarget;
+      lockedTarget = null;
+      lockProgress = 0;
+      lockSoundPlayed = false;
+    }
+
+    lockProgress = Math.min(1, lockProgress + deltaTime / 0.42);
+    const label = getTargetLabel(foundTarget);
+
+    if (lockProgress >= 1) {
+      lockedTarget = foundTarget;
+      if (!lockSoundPlayed) {
+        audio.playLockConfirmed();
+        lockSoundPlayed = true;
+      }
+      lockReticleEl.className = 'lock-locked';
+      scopeLockStatusEl.className = 'scope-lock-status locked';
+      scopeLockStatusEl.textContent = `KİLİDLƏNDİ: ${label} · ${foundDist.toFixed(1)} m`;
+    } else {
+      lockedTarget = null;
+      lockReticleEl.className = 'lock-acquiring';
+      scopeLockStatusEl.className = 'scope-lock-status acquiring';
+      scopeLockStatusEl.textContent = `KİLİDLƏNİR (${label})... ${Math.round(lockProgress * 100)}%`;
+    }
+  } else {
+    lockProgress = Math.max(0, lockProgress - deltaTime * 2.8);
+    if (lockProgress === 0) {
+      resetLockOn();
+    } else {
+      lockedTarget = null;
+      lockReticleEl.className = 'lock-acquiring';
+      scopeLockStatusEl.className = 'scope-lock-status acquiring';
+      scopeLockStatusEl.textContent = 'KİLİD İTİRİLİR...';
+    }
+  }
+}
+
 // --- Atəş və Yeniləmə Mexanikası ---
 function reloadWeapon() {
   if (isReloading || ammo === MAX_AMMO) return;
   isReloading = true;
-  isAiming = false;
+  setAiming(false);
   audio.playReload();
   rifle.triggerReload();
   showToast('DARAQ YENİLƏNİR...');
@@ -315,8 +448,8 @@ function fireShot() {
   audio.playGunshot();
   rifle.triggerShot();
 
-  // Kamera geri təpməsi (recoil kick)
-  recoilKickAngle = isAiming ? 0.025 : 0.04;
+  const scopeActive = adsFactor > 0.72;
+  recoilKickAngle = scopeActive ? 0.022 : 0.04;
 
   // Raycast hesablanması
   raycaster.setFromCamera(centerNDC, camera);
@@ -326,43 +459,84 @@ function fireShot() {
   let endPoint = new THREE.Vector3();
 
   if (hits.length > 0) {
-    const firstHit = hits[0];
-    endPoint.copy(firstHit.point);
-    const targetRef = firstHit.object.userData.targetRef;
-
-    if (targetRef && targetRef.alive) {
-      shotsHit += 1;
-      const isBullseye = Boolean(firstHit.object.userData.isHeadshot);
-      const outcome = world.hitTarget(targetRef, firstHit.point, isBullseye);
-
-      if (outcome.hit) {
-        score += outcome.points;
-        flashHitmarker();
-
-        if (outcome.exploded) {
-          audio.playExplosion(firstHit.distance);
-          if (outcome.type === 'drone') {
-            showToast(`DÜŞMƏN DRONU MƏHV EDİLDİ! +${outcome.points} XAL`);
-          } else if (outcome.type === 'radar') {
-            showToast(`RADAR MODULU ZƏRƏRSİZLƏŞDİRİLDİ! +${outcome.points} XAL`);
-          } else {
-            showToast(`PARTLAYIŞ! +${outcome.points} XAL`);
-          }
-        } else if (outcome.bullseye) {
-          audio.playHitMarker();
-          showToast(`MƏRKƏZİ DƏQİQ ZƏRBƏ! +${outcome.points} XAL`);
-        } else {
-          audio.playHitMarker();
-          showToast(`HƏDƏF VURULDU! +${outcome.points} XAL`);
-        }
-      }
-    } else {
-      world.spawnImpactSparks(firstHit.point, 0xffd080, 10);
-    }
+    endPoint.copy(hits[0].point);
   } else {
     raycaster.ray.at(260, endPoint);
   }
 
+  // QAYDA: Dürbünsüz (adi vəziyyətdə) atəş hədəfi məhv etmir!
+  if (!scopeActive) {
+    if (hits.length > 0) {
+      world.spawnImpactSparks(hits[0].point, 0x9aa5b1, 8);
+      if (hits[0].object.userData.targetRef?.alive) {
+        showToast('DÜRBÜNSÜZ ZƏRƏR VERMİR — [Sağ Klik / E] İLƏ DÜRBÜNÜ AÇIN!');
+      }
+    }
+    world.spawnTracer(muzzlePos, endPoint);
+    updateHUD();
+    if (ammo === 0) {
+      setTimeout(() => {
+        if (ammo === 0 && !isReloading) reloadWeapon();
+      }, 600);
+    }
+    return;
+  }
+
+  // QAYDA: 8x Dürbündə hədəfə kilidlənmə (Lock-on) tələb olunur!
+  if (!lockedTarget || !lockedTarget.alive) {
+    if (hits.length > 0) {
+      world.spawnImpactSparks(hits[0].point, 0xffd080, 10);
+    }
+    showToast('HƏDƏFƏ KİLİDLƏNMƏYİB — DÜRBÜNÜ HƏDƏFDƏ SAXLAYIN!');
+    world.spawnTracer(muzzlePos, endPoint);
+    updateHUD();
+    if (ammo === 0) {
+      setTimeout(() => {
+        if (ammo === 0 && !isReloading) reloadWeapon();
+      }, 600);
+    }
+    return;
+  }
+
+  // Kilidli dəqiq snayper zərbəsi
+  const hitTargetObj = lockedTarget;
+  const targetHitPos =
+    hits.length > 0 && hits[0].object.userData.targetRef === hitTargetObj
+      ? hits[0].point.clone()
+      : hitTargetObj.hitMesh.getWorldPosition(new THREE.Vector3());
+
+  endPoint.copy(targetHitPos);
+  const hitDistance = camera.position.distanceTo(targetHitPos);
+  const isBullseye =
+    (hits.length > 0 && Boolean(hits[0].object.userData.isHeadshot)) ||
+    hitTargetObj.type === 'target';
+
+  shotsHit += 1;
+  const outcome = world.hitTarget(hitTargetObj, targetHitPos, isBullseye);
+
+  if (outcome.hit) {
+    score += outcome.points;
+    flashHitmarker();
+
+    if (outcome.exploded) {
+      audio.playExplosion(hitDistance);
+      if (outcome.type === 'drone') {
+        showToast(`DÜŞMƏN DRONU MƏHV EDİLDİ! +${outcome.points} XAL`);
+      } else if (outcome.type === 'radar') {
+        showToast(`RADAR MODULU ZƏRƏRSİZLƏŞDİRİLDİ! +${outcome.points} XAL`);
+      } else {
+        showToast(`PARTLAYIŞ! +${outcome.points} XAL`);
+      }
+    } else if (outcome.bullseye) {
+      audio.playHitMarker();
+      showToast(`KİLİDLİ DƏQİQ ZƏRBƏ! +${outcome.points} XAL`);
+    } else {
+      audio.playHitMarker();
+      showToast(`HƏDƏF VURULDU! +${outcome.points} XAL`);
+    }
+  }
+
+  resetLockOn();
   world.spawnTracer(muzzlePos, endPoint);
   updateHUD();
 
@@ -375,10 +549,14 @@ function fireShot() {
   }
 }
 
-// --- Triqonometrik Məsafə və Bucaq Ölçən ---
+// --- Triqonometrik Məsafə, Bucaq və Azimut Ölçən ---
 function updateRangefinder() {
   raycaster.setFromCamera(centerNDC, camera);
   const hits = raycaster.intersectObjects(world.shootableMeshes, false);
+
+  camera.getWorldDirection(_camDir);
+  const azmDeg = ((Math.atan2(_camDir.x, -_camDir.z) * 180) / Math.PI + 360) % 360;
+  scopeAzimuthEl.textContent = `Azimut: ${Math.round(azmDeg)}°`;
 
   if (hits.length > 0) {
     const hit = hits[0];
@@ -415,7 +593,7 @@ controls.addEventListener('lock', () => {
 });
 
 controls.addEventListener('unlock', () => {
-  isAiming = false;
+  setAiming(false);
   scopeOverlay.classList.add('hidden');
   crosshair.classList.add('hidden');
   hud.classList.add('hidden');
@@ -440,8 +618,10 @@ document.addEventListener('keydown', (e) => {
     reloadWeapon();
   }
 
-  if (e.code === 'KeyQ') {
-    isAiming = !isAiming;
+  if (e.code === 'KeyE') {
+    const next = !isAiming;
+    scopeToggleActive = next;
+    setAiming(next);
   }
 
   if (e.code === 'KeyM') {
@@ -460,13 +640,32 @@ window.addEventListener('mousedown', (e) => {
   if (e.button === 0) {
     fireShot();
   } else if (e.button === 2) {
-    isAiming = true;
+    rightMouseDownAt = performance.now();
+    if (isAiming && scopeToggleActive) {
+      rightWasCancel = true;
+      scopeToggleActive = false;
+      setAiming(false);
+    } else {
+      rightWasCancel = false;
+      setAiming(true);
+    }
   }
 });
 
 window.addEventListener('mouseup', (e) => {
   if (e.button === 2) {
-    isAiming = false;
+    if (rightWasCancel) {
+      rightWasCancel = false;
+      return;
+    }
+    const heldMs = performance.now() - rightMouseDownAt;
+    if (heldMs >= 220) {
+      scopeToggleActive = false;
+      setAiming(false);
+    } else if (controls.isLocked && !isReloading) {
+      scopeToggleActive = true;
+      setAiming(true);
+    }
   }
 });
 
@@ -487,7 +686,15 @@ function animate() {
   requestAnimationFrame(animate);
 
   const deltaTime = Math.min(0.05, clock.getDelta());
-  const elapsedTime = clock.elapsedTime;
+
+  // ADS (8x Dürbün) hamar keçidi və Slow-Motion zaman miqyası
+  const targetAds = isAiming && controls.isLocked && !isReloading ? 1 : 0;
+  adsFactor = THREE.MathUtils.lerp(adsFactor, targetAds, Math.min(1, deltaTime * 12));
+
+  timeScale = THREE.MathUtils.lerp(1.0, 0.28, adsFactor);
+  const worldDelta = deltaTime * timeScale;
+  worldElapsedTime += worldDelta;
+  const playerDelta = deltaTime * THREE.MathUtils.lerp(1.0, 0.48, adsFactor);
 
   if (fireCooldown > 0) {
     fireCooldown = Math.max(0, fireCooldown - deltaTime);
@@ -510,14 +717,15 @@ function animate() {
 
   let isMoving = false;
   let isSprinting = false;
+  const scopeActive = controls.isLocked && adsFactor > 0.72;
 
   if (controls.isLocked) {
-    const moveState = handleMovementInput(deltaTime);
+    const moveState = handleMovementInput(playerDelta);
     isMoving = moveState.moving;
     isSprinting = moveState.isSprinting;
 
     for (let i = 0; i < STEPS_PER_FRAME; i++) {
-      updatePlayerPhysics(deltaTime / STEPS_PER_FRAME);
+      updatePlayerPhysics(playerDelta / STEPS_PER_FRAME);
     }
 
     const horizontalSpeed = Math.hypot(playerVelocity.x, playerVelocity.z);
@@ -527,11 +735,11 @@ function animate() {
     audio.setWindIntensity(Math.min(1, horizontalSpeed / 12));
 
     updateRangefinder();
-  }
+    updateLockOn(deltaTime, scopeActive);
 
-  // ADS (Optik Nişangah) hamar keçidi
-  const targetAds = isAiming && controls.isLocked && !isReloading ? 1 : 0;
-  adsFactor = THREE.MathUtils.lerp(adsFactor, targetAds, Math.min(1, deltaTime * 12));
+    scopeOverlay.classList.toggle('hidden', !scopeActive);
+    crosshair.classList.toggle('hidden', scopeActive);
+  }
 
   const targetFov = THREE.MathUtils.lerp(NORMAL_FOV, SCOPE_FOV, adsFactor);
   if (Math.abs(camera.fov - targetFov) > 0.05) {
@@ -539,14 +747,8 @@ function animate() {
     camera.updateProjectionMatrix();
   }
 
-  // Optik zoom zamanı siçan həssaslığını azalt
-  controls.pointerSpeed = THREE.MathUtils.lerp(1.0, 0.28, adsFactor);
-
-  if (controls.isLocked) {
-    const scopeActive = adsFactor > 0.72;
-    scopeOverlay.classList.toggle('hidden', !scopeActive);
-    crosshair.classList.toggle('hidden', scopeActive);
-  }
+  // 8x Dürbün zoom zamanı siçan həssaslığını azalt
+  controls.pointerSpeed = THREE.MathUtils.lerp(1.0, 0.24, adsFactor);
 
   rifle.update(deltaTime, {
     isAiming,
@@ -556,8 +758,8 @@ function animate() {
     adsFactor,
   });
 
-  updateDynamicSun(elapsedTime);
-  world.update(deltaTime, elapsedTime);
+  updateDynamicSun(worldElapsedTime);
+  world.update(worldDelta, worldElapsedTime);
   renderer.render(scene, camera);
 
   // FPS yeniləməsi
