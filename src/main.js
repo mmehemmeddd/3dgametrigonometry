@@ -486,11 +486,11 @@ function computeTacticalPreset(mode, playerBasePos, targetObj) {
     camPresetTargetPolar = 0.22; // Yuxarıdan ~78° eniş bucağı
     camPresetTargetDist = THREE.MathUtils.clamp(Math.max(24, fitDist * 1.25), 20, 96);
   } else {
-    // 1: Standart Taktiki Perspektiv (həm oyunçunu, həm də hədəfi eyni kadra sığdıran optimal yan-perspektiv)
-    camPresetTargetPivot.set(ax + dx * 0.44, ay + dy * 0.44, az + dz * 0.44);
-    camPresetTargetAzimuth = targetAzm + Math.PI + 0.58; // Oyunçunun arxa-sağ yan tərəfindən 3/4 perspektiv
-    camPresetTargetPolar = 1.22; // Rahat ~20° yüksəklik bucağı
-    camPresetTargetDist = THREE.MathUtils.clamp(Math.max(15, fitDist * 1.05), 14, 86);
+    // 1: Standart Taktiki Perspektiv (üçbucağı və hədəfi yan-diaqonal bucaqdan aydın göstərir)
+    camPresetTargetPivot.set(ax + dx * 0.45, ay + dy * 0.42, az + dz * 0.45);
+    camPresetTargetAzimuth = targetAzm + Math.PI + 0.96; // Xəttin içinə girməyən aydın 3/4 diaqonal bucaq
+    camPresetTargetPolar = 1.16; // Rahat ~24° yuxarıdan baxış bucağı
+    camPresetTargetDist = THREE.MathUtils.clamp(Math.max(20, fitDist * 1.15), 18, 90);
   }
   void pPos;
 }
@@ -743,26 +743,12 @@ function isGameplayActive() {
 }
 
 function safeLockPointer() {
-  const showHudFallback = () => {
-    menuOverlay.classList.add('hidden');
-    hud.classList.remove('hidden');
-    if (!isAiming) crosshair.classList.remove('hidden');
-    updateHUD();
-  };
-  if (navigator.webdriver || document.pointerLockEnabled === false) {
-    showHudFallback();
-    return;
-  }
-  try {
-    const res = renderer.domElement.requestPointerLock?.();
-    if (res && typeof res.catch === 'function') {
-      res.catch(showHudFallback);
-    } else {
-      showHudFallback();
-    }
-  } catch {
-    showHudFallback();
-  }
+  // Real brauzerdə siçan kursorunu kilidləmə (PointerLock) istifadəçinin alt kapsula və ikonlara klikləməsinə mane olmasın;
+  // bunun əvəzinə kursor sərbəst qalır və səhnəni sürüşdürərək fırlatmaq mümkündür.
+  menuOverlay.classList.add('hidden');
+  hud.classList.remove('hidden');
+  if (!isAiming) crosshair.classList.remove('hidden');
+  updateHUD();
 }
 
 // --- Oyun Vəziyyəti ---
@@ -1756,9 +1742,9 @@ document.addEventListener('keyup', (e) => {
   keyStates[e.code] = false;
 });
 
-window.addEventListener('mousedown', (e) => {
+  window.addEventListener('mousedown', (e) => {
   if (arsenal.isOpen || skillTracker.isOpen || isMapModalOpen) return;
-  if (ballisticCursorMode && e.target === renderer.domElement) {
+  if (ballisticCursorMode && e.target === renderer.domElement && !isGameplayActive()) {
     safeLockPointer();
     return;
   }
@@ -2094,16 +2080,8 @@ function animate() {
       }
     );
 
-    if (aiAlertBanner && aiAlertText) {
-      if (aiStatus && aiStatus.alertedCount > 0 && !hud.classList.contains('hidden')) {
-        aiAlertBanner.classList.remove('hidden');
-        aiAlertBanner.classList.toggle('cover', aiStatus.inCover);
-        aiAlertText.textContent = aiStatus.inCover
-          ? 'SIĞINACAQDASINIZ · DÜŞMƏN LAZERİ BLOKLANDI'
-          : `DÜŞMƏN HƏDƏF ALIB: ${aiStatus.minTimer.toFixed(1)}s — SIĞINACAĞA GİRİN!`;
-      } else {
-        aiAlertBanner.classList.add('hidden');
-      }
+    if (aiAlertBanner) {
+      aiAlertBanner.classList.add('hidden');
     }
 
     bulletSystem.update(deltaTime, camera);

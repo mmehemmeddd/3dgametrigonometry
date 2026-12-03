@@ -1068,30 +1068,30 @@ export class World {
   /**
    * Düşmən və hədəf 3D obyektlərinin üzərinə yavaşca fırlanan hədəf halqaları və PointLight əlavə edir.
    */
-  _attachTargetHighlight(targetObj, parentGroup, colorHex = 0xff2a6d, ringRadius = 1.65, lightIntensity = 4.5) {
+  _attachTargetHighlight(targetObj, parentGroup, colorHex = 0xff2a6d, ringRadius = 1.65, lightIntensity = 2.4) {
     const ringRig = new THREE.Group();
     ringRig.position.y = 0.72;
 
     const outerMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(colorHex).multiplyScalar(1.9),
+      color: new THREE.Color(colorHex).multiplyScalar(1.35),
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.78,
       toneMapped: false,
     });
     const outerRing = new THREE.Mesh(
-      new THREE.TorusGeometry(ringRadius, 0.045, 10, 44),
+      new THREE.TorusGeometry(ringRadius, 0.028, 10, 44),
       outerMat
     );
     outerRing.rotation.x = Math.PI / 2 - 0.22;
 
     const innerMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0x00f5d4).multiplyScalar(1.75),
+      color: new THREE.Color(0x00f5d4).multiplyScalar(1.25),
       transparent: true,
-      opacity: 0.75,
+      opacity: 0.65,
       toneMapped: false,
     });
     const innerRing = new THREE.Mesh(
-      new THREE.TorusGeometry(ringRadius * 0.76, 0.032, 8, 36),
+      new THREE.TorusGeometry(ringRadius * 0.76, 0.02, 8, 36),
       innerMat
     );
     innerRing.rotation.x = Math.PI / 2 + 0.26;
@@ -1100,7 +1100,7 @@ export class World {
     ringRig.add(outerRing, innerRing);
     parentGroup.add(ringRig);
 
-    const pointLight = new THREE.PointLight(colorHex, lightIntensity, 22, 1.4);
+    const pointLight = new THREE.PointLight(colorHex, lightIntensity, 16, 1.5);
     pointLight.position.set(0, 1.85, 0.35);
     parentGroup.add(pointLight);
 
@@ -1935,13 +1935,13 @@ export class World {
     const dist = startPos.distanceTo(endPos);
     if (dist < 0.5) return;
 
-    // 1. Daxili ağ-qırmızı nüvə şüası
-    const coreGeo = new THREE.CylinderGeometry(0.038, 0.038, dist, 8);
+    // 1. Daxili ağ-qırmızı nüvə şüası (incə, təmiz)
+    const coreGeo = new THREE.CylinderGeometry(0.024, 0.024, dist, 8);
     coreGeo.rotateX(Math.PI / 2);
     const coreMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0xff9ebb).multiplyScalar(2.6),
+      color: new THREE.Color(0xff9ebb).multiplyScalar(1.8),
       transparent: true,
-      opacity: 0.98,
+      opacity: 0.94,
       depthWrite: false,
       toneMapped: false,
     });
@@ -1952,12 +1952,12 @@ export class World {
     this.tracers.push({ mesh: coreMesh, life: 0.42, maxLife: 0.42 });
 
     // 2. Xarici #FF2A6D plazma halo şüası
-    const auraGeo = new THREE.CylinderGeometry(0.11, 0.11, dist, 8, 1, true);
+    const auraGeo = new THREE.CylinderGeometry(0.052, 0.052, dist, 8, 1, true);
     auraGeo.rotateX(Math.PI / 2);
     const auraMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0xff2a6d).multiplyScalar(2.8),
+      color: new THREE.Color(0xff2a6d).multiplyScalar(1.65),
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.32,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       toneMapped: false,

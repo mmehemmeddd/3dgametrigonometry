@@ -2156,10 +2156,13 @@ input:focus {
 
 /* 1. Yuxarı Sol Künc: Çərçivəsiz Can zolağı (140x6px) + 1 qısa sətir */
 #hud-corner-left {
+  position: fixed;
   top: 18px;
   left: 20px;
   width: auto;
+  max-width: calc(100vw - 170px);
   gap: 6px;
+  align-items: flex-start;
 }
 
 #hud-corner-left #minimap-wrap,
@@ -2381,6 +2384,7 @@ input:focus {
 
 /* Yığcam 1 saniyəlik Toast & Təmiz Banner */
 #toast-feed {
+  top: auto;
   bottom: 74px;
   left: 50%;
   transform: translateX(-50%);

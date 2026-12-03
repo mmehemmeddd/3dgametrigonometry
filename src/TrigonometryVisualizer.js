@@ -37,8 +37,8 @@ export class TrigonometryVisualizer {
       angleArc: 0xffb703,   // Bucaq qövsü (#FFB703)
     };
 
-    this._sharedUnitCylGeo = new THREE.CylinderGeometry(0.042, 0.042, 1, 10);
-    this._sharedAuraCylGeo = new THREE.CylinderGeometry(0.095, 0.095, 1, 10, 1, true);
+    this._sharedUnitCylGeo = new THREE.CylinderGeometry(0.022, 0.022, 1, 10);
+    this._sharedAuraCylGeo = new THREE.CylinderGeometry(0.044, 0.044, 1, 10, 1, true);
 
     this._createGlowSides();
     this._createRightAngleMarker();
@@ -51,11 +51,11 @@ export class TrigonometryVisualizer {
     const coreMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(color),
       emissive: new THREE.Color(color),
-      emissiveIntensity: 2.3,
+      emissiveIntensity: 1.35,
       roughness: 0.15,
       metalness: 0.1,
       transparent: true,
-      opacity: 0.98,
+      opacity: 0.96,
       depthTest: false,
       toneMapped: false,
     });
@@ -64,9 +64,9 @@ export class TrigonometryVisualizer {
     core.frustumCulled = false;
 
     const auraMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(color).multiplyScalar(1.8),
+      color: new THREE.Color(color).multiplyScalar(1.25),
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.18,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       depthTest: false,
@@ -109,8 +109,8 @@ export class TrigonometryVisualizer {
 
   _updateGlowSide(side, pStart, pEnd, thicknessScale, pulse) {
     side.core.material.opacity = 0.85 + 0.15 * pulse;
-    side.core.material.emissiveIntensity = 1.9 + 0.7 * pulse;
-    side.aura.material.opacity = 0.32 * pulse;
+    side.core.material.emissiveIntensity = 1.15 + 0.35 * pulse;
+    side.aura.material.opacity = 0.18 * pulse;
 
     this._placeCylinderSegment(side.core, pStart, pEnd, thicknessScale * side.coreRadiusScale);
     this._placeCylinderSegment(side.aura, pStart, pEnd, thicknessScale * side.auraRadiusScale);
