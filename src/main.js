@@ -6,6 +6,7 @@ import { Capsule } from 'three/examples/jsm/math/Capsule.js';
 import { AudioManager } from './AudioManager.js';
 import { SniperRifle } from './SniperRifle.js';
 import { World } from './World.js';
+import { TrigonometryVisualizer } from './TrigonometryVisualizer.js';
 
 // --- DOM Elementləri ---
 const menuOverlay = document.getElementById('menu-overlay');
@@ -117,6 +118,9 @@ worldOctree.fromGraphNode(world.collisionGroup);
 const audio = new AudioManager();
 const rifle = new SniperRifle();
 camera.add(rifle.root);
+const trigVisualizer = new TrigonometryVisualizer(scene);
+const _playerBasePos = new THREE.Vector3();
+const _vizTargetPos = new THREE.Vector3();
 
 // --- Oyunçu Kapsulu və Fizika Parametrləri ---
 const GRAVITY = 28;
@@ -760,6 +764,28 @@ function animate() {
 
   updateDynamicSun(worldElapsedTime);
   world.update(worldDelta, worldElapsedTime);
+
+  // 8x Dürbün ilə hədəfə kilidlənmə zamanı 3D Düzbucaqlı Üçbucaq vizualizasiyası
+  const activeVizTarget = lockedTarget || candidateTarget;
+  if (scopeActive && activeVizTarget && activeVizTarget.alive) {
+    _playerBasePos.set(
+      playerCapsule.start.x,
+      playerCapsule.start.y - 0.35,
+      playerCapsule.start.z
+    );
+    activeVizTarget.hitMesh.getWorldPosition(_vizTargetPos);
+    trigVisualizer.update({
+      camera,
+      playerBasePos: _playerBasePos,
+      targetWorldPos: _vizTargetPos,
+      lockProgress,
+      isLocked: Boolean(lockedTarget),
+      elapsedTime: performance.now() * 0.001,
+    });
+  } else {
+    trigVisualizer.hide();
+  }
+
   renderer.render(scene, camera);
 
   // FPS yeniləməsi
