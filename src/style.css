@@ -853,3 +853,291 @@ canvas {
   }
 }
 
+/* Oyunlaşdırma (Gamification) Paneli */
+.gamification-bar {
+  position: absolute;
+  top: 86px;
+  left: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+  max-width: 580px;
+}
+
+.rank-card {
+  min-width: 195px;
+}
+
+.rank-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.rank-badge {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  color: #adb5bd;
+}
+
+.xp-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  margin: 4px 0 3px;
+}
+
+.xp-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #22b8cf, #51cf66, #ffd43b);
+  transition: width 0.25s ease;
+}
+
+.xp-text {
+  font-family: 'Consolas', monospace;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.streak-card {
+  min-width: 120px;
+}
+
+.streak-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#hud-streak.hyper {
+  color: #ff6bff;
+  text-shadow: 0 0 10px rgba(255, 107, 255, 0.8);
+}
+
+.hyper-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: #fff;
+  background: linear-gradient(135deg, #00e5ff, #e64980);
+  border-radius: 999px;
+  padding: 2px 8px;
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.7);
+  animation: hyperPulse 0.9s infinite alternate;
+}
+
+@keyframes hyperPulse {
+  from {
+    filter: brightness(0.95);
+    transform: scale(1);
+  }
+  to {
+    filter: brightness(1.25);
+    transform: scale(1.04);
+  }
+}
+
+.shield-card {
+  min-width: 118px;
+}
+
+.shield-pips {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.shield-pip {
+  font-size: 18px;
+  line-height: 1;
+  transition: transform 0.2s ease, opacity 0.2s ease, color 0.2s ease;
+}
+
+.shield-pip.active {
+  color: #38d9a9;
+  text-shadow: 0 0 10px rgba(56, 217, 169, 0.8);
+}
+
+.shield-pip.lost {
+  color: #495057;
+  opacity: 0.45;
+  transform: scale(0.82);
+}
+
+.hint-btn {
+  pointer-events: auto;
+  background: var(--bg-glass);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  border-radius: 10px;
+  padding: 8px 12px;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+  transition: border-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.hint-btn.affordable {
+  border-color: rgba(255, 212, 59, 0.55);
+  color: var(--accent-bright);
+}
+
+.hint-btn:hover {
+  transform: translateY(-1px);
+  border-color: #74c0fc;
+}
+
+.hint-btn small {
+  font-family: 'Consolas', monospace;
+  font-size: 10px;
+  opacity: 0.85;
+}
+
+.bp-hint-btn {
+  width: 100%;
+  padding: 7px 10px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 212, 59, 0.35);
+  background: rgba(255, 212, 59, 0.08);
+  color: var(--accent-bright);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.bp-hint-btn:hover {
+  background: rgba(255, 212, 59, 0.18);
+  border-color: rgba(255, 212, 59, 0.7);
+}
+
+/* 2x Hiper-Lazer Parlayan Nişangah */
+#crosshair.hyper-laser .ch-arm {
+  background: #00f5ff;
+  box-shadow: 0 0 10px #00f5ff, 0 0 18px #ff4dff;
+}
+
+#crosshair.hyper-laser .ch-dot {
+  background: #ff4dff;
+  box-shadow: 0 0 12px #ff4dff;
+  width: 5px;
+  height: 5px;
+}
+
+#scope-overlay.hyper-laser .scope-ring {
+  border-color: rgba(0, 245, 255, 0.75);
+  box-shadow:
+    inset 0 0 60px rgba(0, 229, 255, 0.25),
+    0 0 28px rgba(255, 77, 255, 0.45);
+}
+
+#scope-overlay.hyper-laser .scope-center-dot {
+  background: #00f5ff;
+  box-shadow: 0 0 14px #00f5ff, 0 0 22px #ff4dff;
+}
+
+/* Vizual Düstur İpucu Paneli (Sol Tərəf) */
+#formula-hint-modal {
+  position: fixed;
+  left: 18px;
+  top: 164px;
+  width: 318px;
+  z-index: 29;
+  pointer-events: auto;
+  background: rgba(8, 16, 26, 0.92);
+  border: 1px solid rgba(255, 212, 59, 0.5);
+  border-radius: 14px;
+  padding: 12px 13px;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(10px);
+  animation: toastPop 0.2s ease-out;
+}
+
+.fh-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: var(--accent-bright);
+  margin-bottom: 8px;
+}
+
+.fh-close {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #fff;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.fh-active-tip {
+  font-size: 11px;
+  line-height: 1.4;
+  color: #d0ebff;
+  background: rgba(0, 180, 255, 0.12);
+  border: 1px solid rgba(0, 180, 255, 0.3);
+  border-radius: 8px;
+  padding: 6px 8px;
+  margin-bottom: 9px;
+}
+
+.fh-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fh-box {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  padding: 8px;
+}
+
+.fh-box-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.fh-svg {
+  width: 100%;
+  height: 82px;
+  display: block;
+}
+
+.fh-formulas {
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10.5px;
+  color: #dee2e6;
+}
+
+.fh-formulas code {
+  color: #8ce99a;
+  font-family: 'Consolas', monospace;
+  font-weight: 700;
+}
+
+

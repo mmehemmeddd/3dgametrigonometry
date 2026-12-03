@@ -10,6 +10,7 @@ import { TrigonometryVisualizer } from './TrigonometryVisualizer.js';
 import { BallisticPanel } from './BallisticPanel.js';
 import { BulletSystem } from './BulletSystem.js';
 import { UnitCircleRadar } from './UnitCircleRadar.js';
+import { GamificationManager } from './GamificationManager.js';
 
 // --- DOM Elementləri ---
 const menuOverlay = document.getElementById('menu-overlay');
@@ -132,6 +133,13 @@ const ballisticPanel = new BallisticPanel(audio, (deg, isCorrect) => {
 });
 const bulletSystem = new BulletSystem(scene, world, audio);
 const unitCircleRadar = new UnitCircleRadar(scene);
+const gamification = new GamificationManager(audio, {
+  onToast: showToast,
+  onShieldBreakReset: () => {
+    score = Math.max(0, score - 50);
+    updateHUD();
+  },
+});
 const _playerBasePos = new THREE.Vector3();
 const _vizTargetPos = new THREE.Vector3();
 
@@ -569,6 +577,7 @@ function fireShot() {
       selectedAngleDeg: ballisticPanel.selectedOption?.angleDeg ?? 0,
       trueAngleDeg: ballisticPanel.trueAngleDeg,
       onGroundImpact: (_endPos, overshoot) => {
+        gamification.recordMiss();
         showToast(
           overshoot
             ? 'SƏHV BUCAQ — GÜLLƏ HƏDƏFİN ÜSTÜNDƏN KEÇİB YERƏ ÇIRPILDI!'
@@ -609,19 +618,21 @@ function fireShot() {
       audio.playExplosion(8);
       audio.playHitMarker();
 
+      const { gainedXP, mult } = gamification.recordAccurateHit(85);
       const bonus = 50;
-      const totalPoints = (outcome.points || 100) + bonus;
+      const totalPoints = ((outcome.points || 100) + bonus) * mult;
       score += totalPoints;
       flashHitmarker();
 
+      const multTag = mult > 1 ? ' [2x HİPER-LAZER]' : '';
       if (outcome.type === 'orbit') {
-        showToast(`VAHİD ÇEVRƏ ORBİT HƏDƏFİ MƏHV EDİLDİ! +${totalPoints} XAL`);
+        showToast(`VAHİD ÇEVRƏ ORBİT HƏDƏFİ MƏHV EDİLDİ! +${totalPoints} XAL · +${gainedXP} XP${multTag}`);
       } else if (outcome.type === 'drone') {
-        showToast(`DÜŞMƏN DRONU PARTLADILDI! +${totalPoints} XAL`);
+        showToast(`DÜŞMƏN DRONU PARTLADILDI! +${totalPoints} XAL · +${gainedXP} XP${multTag}`);
       } else if (outcome.type === 'radar') {
-        showToast(`RADAR MODULU MƏHV EDİLDİ! +${totalPoints} XAL`);
+        showToast(`RADAR MODULU MƏHV EDİLDİ! +${totalPoints} XAL · +${gainedXP} XP${multTag}`);
       } else {
-        showToast(`DƏQİQ BALLİSTİK PARTLAYIŞ! +${totalPoints} XAL`);
+        showToast(`DƏQİQ BALLİSTİK PARTLAYIŞ! +${totalPoints} XAL · +${gainedXP} XP${multTag}`);
       }
       updateHUD();
     },
@@ -734,6 +745,11 @@ document.addEventListener('keydown', (e) => {
     }
   }
 
+  if (e.code === 'KeyH' && (controls.isLocked || ballisticCursorMode)) {
+    gamification.toggleOrBuyHint(lockedTarget?.type || null);
+    return;
+  }
+
   if (!controls.isLocked) return;
 
   if (e.code === 'Space' && playerOnFloor) {
@@ -768,6 +784,11 @@ window.addEventListener('mousedown', (e) => {
     controls.lock();
     return;
   }
+  if (e.code === 'KeyH' && (controls.isLocked || ballisticCursorMode)) {
+    gamification.toggleOrBuyHint(lockedTarget?.type || null);
+    return;
+  }
+
   if (!controls.isLocked) return;
   if (e.button === 0) {
     fireShot();
@@ -819,6 +840,7 @@ function animate() {
 
   const deltaTime = Math.min(0.05, clock.getDelta());
   const inBulletCam = bulletSystem.isBulletCamActive();
+  gamification.update(deltaTime);
 
   if (fireCooldown > 0) {
     fireCooldown = Math.max(0, fireCooldown - deltaTime);

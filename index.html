@@ -113,6 +113,7 @@
           <div class="scope-readout-top">
             <span>8x SNAYPER DÜRBÜNÜ</span>
             <span class="slowmo-badge">SLOW-MOTION AKTİV</span>
+            <span id="scope-hyper-tag" class="hyper-tag hidden">2x HİPER-LAZER AKTİV</span>
           </div>
 
           <div id="scope-lock-status" class="scope-lock-status">HƏDƏF AXTARILIR</div>
@@ -155,8 +156,44 @@
           </div>
           <div class="hud-card">
             <span class="hud-label">DRON / HƏDƏF</span>
-            <span id="hud-targets" class="hud-value">5 / 14</span>
+            <span id="hud-targets" class="hud-value">5 / 18</span>
           </div>
+        </div>
+
+        <!-- Oyunlaşdırma HUD Paneli (Rütbə, XP, Kombo, Enerji Qalxanı, Düstur İpucu) -->
+        <div class="gamification-bar">
+          <div class="hud-card rank-card">
+            <div class="rank-row">
+              <span class="hud-label">RÜTBƏ</span>
+              <span id="hud-rank-name" class="rank-badge">ƏSGƏR</span>
+            </div>
+            <div class="xp-track">
+              <div id="hud-xp-fill" class="xp-fill" style="width: 0%"></div>
+            </div>
+            <span id="hud-xp-val" class="xp-text">0 XP · Növbəti: 150</span>
+          </div>
+
+          <div class="hud-card streak-card">
+            <span class="hud-label">KOMBO (STREAK)</span>
+            <div class="streak-row">
+              <span id="hud-streak" class="hud-value">0 / 3</span>
+              <span id="hud-hyper-badge" class="hyper-tag hidden">2x HİPER-LAZER</span>
+            </div>
+          </div>
+
+          <div class="hud-card shield-card">
+            <span class="hud-label">ENERJİ QALXANI</span>
+            <div id="hud-shields" class="shield-pips">
+              <span class="shield-pip active" title="Enerji Qalxanı">◆</span>
+              <span class="shield-pip active" title="Enerji Qalxanı">◆</span>
+              <span class="shield-pip active" title="Enerji Qalxanı">◆</span>
+            </div>
+          </div>
+
+          <button id="hint-unlock-btn" type="button" class="hint-btn">
+            <span>[H] DÜSTUR İPUCU</span>
+            <small>-50 XP</small>
+          </button>
         </div>
 
         <div class="hud-top-right">
@@ -175,6 +212,58 @@
         </div>
 
         <div id="toast-feed"></div>
+
+        <!-- Vizual Düstur İpucu Paneli (XP ilə açılır) -->
+        <aside id="formula-hint-modal" class="hidden" aria-label="Vizual Düstur İpucu">
+          <div class="fh-header">
+            <span>VİZUAL DÜSTUR İPUCU</span>
+            <button id="hint-close-btn" type="button" class="fh-close">✕</button>
+          </div>
+
+          <div id="hint-active-tip" class="fh-active-tip">
+            Düzbucaqlı üçbucaq və Vahid Çevrə bələdçisi
+          </div>
+
+          <div class="fh-grid">
+            <div class="fh-box">
+              <div class="fh-box-title">DÜZBUCAQLI ÜÇBUCAQ</div>
+              <svg viewBox="0 0 180 95" class="fh-svg" aria-hidden="true">
+                <polygon points="20,80 155,80 155,18" fill="rgba(0,180,255,0.08)" stroke="rgba(255,255,255,0.2)" />
+                <line x1="20" y1="80" x2="155" y2="80" stroke="#00ff88" stroke-width="2.5" />
+                <line x1="155" y1="80" x2="155" y2="18" stroke="#00b4ff" stroke-width="2.5" />
+                <line x1="20" y1="80" x2="155" y2="18" stroke="#ff5a2f" stroke-width="2.5" />
+                <text x="86" y="92" fill="#8ce99a" font-size="10" text-anchor="middle" font-family="Consolas">Bitişik (x)</text>
+                <text x="163" y="52" fill="#74c0fc" font-size="10" font-family="Consolas" transform="rotate(-90 163 52)" text-anchor="middle">Qarşı (y)</text>
+                <text x="78" y="42" fill="#ffa8a8" font-size="10" font-family="Consolas" transform="rotate(-24 78 42)">Hip (d)</text>
+                <text x="43" y="74" fill="#ffd43b" font-size="11" font-family="Consolas">θ</text>
+              </svg>
+              <div class="fh-formulas">
+                <div><code>sin θ = y / d</code> (Qarşı / Hipotenuz)</div>
+                <div><code>cos θ = x / d</code> (Bitişik / Hipotenuz)</div>
+                <div><code>tan θ = y / x</code> (Qarşı / Bitişik)</div>
+              </div>
+            </div>
+
+            <div class="fh-box">
+              <div class="fh-box-title">VAHİD ÇEVRƏ İŞARƏLƏRİ</div>
+              <svg viewBox="0 0 180 105" class="fh-svg" aria-hidden="true">
+                <circle cx="90" cy="52" r="40" fill="rgba(0,229,255,0.06)" stroke="#00e5ff" stroke-width="1.5" />
+                <line x1="40" y1="52" x2="140" y2="52" stroke="#00ff88" stroke-width="1.2" />
+                <line x1="90" y1="6" x2="90" y2="98" stroke="#00b4ff" stroke-width="1.2" />
+                <text x="115" y="34" fill="#a8ffda" font-size="10" text-anchor="middle" font-family="Consolas">I (+,+)</text>
+                <text x="65" y="34" fill="#b2f7ff" font-size="10" text-anchor="middle" font-family="Consolas">II (-,+)</text>
+                <text x="65" y="76" fill="#ffe0b2" font-size="10" text-anchor="middle" font-family="Consolas">III (-,-)</text>
+                <text x="115" y="76" fill="#f3d9fa" font-size="10" text-anchor="middle" font-family="Consolas">IV (+,-)</text>
+              </svg>
+              <div class="fh-formulas">
+                <div><code>I:</code> π/6 (30°), π/4 (45°), π/3 (60°)</div>
+                <div><code>II:</code> 2π/3 (120°), 3π/4 (135°), 5π/6 (150°)</div>
+                <div><code>III:</code> 7π/6 (210°), 5π/4 (225°), 4π/3 (240°)</div>
+                <div><code>IV:</code> 5π/3 (300°), 7π/4 (315°), 11π/6 (330°)</div>
+              </div>
+            </div>
+          </div>
+        </aside>
 
         <!-- Bullet Cam Göstəricisi -->
         <div id="bulletcam-banner" class="hidden">
@@ -209,6 +298,10 @@
           </div>
 
           <div id="bp-options" class="bp-options"></div>
+
+          <button id="bp-hint-btn" type="button" class="bp-hint-btn">
+            [H] Vizual Düstur İpucu (-50 XP)
+          </button>
 
           <div id="bp-feedback" class="bp-feedback">
             Seçim üçün <b>[1–4]</b> sıxın və ya <b>[Tab]</b> ilə klikləyin
@@ -253,6 +346,7 @@
             <span><b>Sol Klik</b> Atəş</span>
             <span><b>Sağ Klik / E</b> 8x Dürbün</span>
             <span><b>1–4</b> Ballistik Cavab</span>
+            <span><b>H</b> İpucu (-50 XP)</span>
             <span><b>R</b> Daraq</span>
           </div>
         </div>
