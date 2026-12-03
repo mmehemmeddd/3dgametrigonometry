@@ -148,116 +148,129 @@
 
       <!-- Canlı Oyun HUD Paneli -->
       <div id="hud" class="hidden">
-        <div id="hud-top-shell">
-          <!-- PUBG Tərzi Dairəvi Taktiki Mini-Xəritə (Sol Yuxarı) -->
-          <div id="minimap-wrap">
-            <canvas id="minimap-canvas" width="164" height="164"></canvas>
-            <div class="minimap-caption">TAKTİKİ RADAR</div>
-          </div>
-
-          <div id="hud-top-rows">
-            <div class="hud-top-row">
-              <div class="hud-top-left">
-                <div class="hud-card">
-                  <span class="hud-label">XAL</span>
-                  <span id="hud-score" class="hud-value">0</span>
-                </div>
-                <div class="hud-card">
-                  <span class="hud-label">DƏQİQLİK</span>
-                  <span id="hud-accuracy" class="hud-value">100%</span>
-                </div>
-                <div class="hud-card">
-                  <span class="hud-label">QALAN HƏDƏF</span>
-                  <span id="hud-targets" class="hud-value">3 / 3</span>
-                </div>
-                <div class="hud-card vitals-card">
-                  <div class="vital-row">
-                    <span class="hud-label">CAN</span>
-                    <span id="hud-hp-val" class="vital-num">100 HP</span>
-                  </div>
-                  <div class="vital-track"><div id="hud-hp-fill" class="vital-fill" style="width:100%"></div></div>
-                  <div class="vital-row">
-                    <span class="hud-label">ZİREH</span>
-                    <span id="hud-armor-val" class="vital-num armor">50 ZİREH</span>
-                  </div>
-                  <div class="vital-track"><div id="hud-armor-fill" class="vital-fill armor" style="width:50%"></div></div>
-                </div>
-              </div>
-
-              <div class="hud-top-right">
-                <div class="hud-card">
-                  <span class="hud-label">MƏSAFƏ / BUCAQ</span>
-                  <span id="hud-trig" class="hud-value mono">-- m | --°</span>
-                </div>
-                <div class="hud-card">
-                  <span class="hud-label">KÜLƏK VEKTORU</span>
-                  <span id="hud-wind-val" class="hud-value mono">0.0 m/s (Sakit)</span>
-                </div>
-                <div class="hud-card">
-                  <span class="hud-label">SƏS</span>
-                  <span id="hud-audio" class="hud-value">Açıq (M)</span>
-                </div>
-                <div class="hud-card">
-                  <span class="hud-label">KADR (FPS)</span>
-                  <span id="hud-fps" class="hud-value">60</span>
-                </div>
-              </div>
+        <!-- Yuxarı Sol Künc: Missiya, Taktiki Radar, Vitals və XP (max 340px) -->
+        <aside id="hud-corner-left" aria-label="Missiya və Status Paneli">
+          <div class="hud-left-top-row">
+            <div id="minimap-wrap">
+              <canvas id="minimap-canvas" width="164" height="164"></canvas>
+              <div class="minimap-caption">RADAR</div>
             </div>
 
-            <div class="hud-top-row">
-              <!-- Oyunlaşdırma HUD Paneli (Rütbə, XP, Kombo, Enerji Qalxanı, Düstur İpucu) -->
-              <div class="gamification-bar">
-                <div class="hud-card rank-card">
-                  <div class="rank-row">
-                    <span class="hud-label">RÜTBƏ</span>
-                    <span id="hud-rank-name" class="rank-badge">ƏSGƏR</span>
-                  </div>
-                  <div class="xp-track">
-                    <div id="hud-xp-fill" class="xp-fill" style="width: 0%"></div>
-                  </div>
-                  <span id="hud-xp-val" class="xp-text">0 XP · Növbəti: 150</span>
-                </div>
-
-                <div class="hud-card streak-card">
-                  <span class="hud-label">KOMBO (STREAK)</span>
-                  <div class="streak-row">
-                    <span id="hud-streak" class="hud-value">0 / 3</span>
-                    <span id="hud-hyper-badge" class="hyper-tag hidden">3x KOMBO</span>
-                  </div>
-                </div>
-
-                <div class="hud-card shield-card">
-                  <span class="hud-label">ENERJİ QALXANI</span>
-                  <div id="hud-shields" class="shield-pips">
-                    <span class="shield-pip active" title="Enerji Qalxanı">◆</span>
-                    <span class="shield-pip active" title="Enerji Qalxanı">◆</span>
-                    <span class="shield-pip active" title="Enerji Qalxanı">◆</span>
-                  </div>
-                </div>
-
-                <button id="hint-unlock-btn" type="button" class="hint-btn">
-                  <span>[H] DÜSTUR İPUCU</span>
-                  <small>-50 XP</small>
-                </button>
-
-                <button id="arsenal-open-btn" type="button" class="hint-btn arsenal-hud-btn">
-                  <span>[B] ARSENAL</span>
-                  <small>SİLAH &amp; ZİREH</small>
-                </button>
-              </div>
-
-              <!-- Missiya İrəliləyişi və Boss Taymeri -->
-              <div id="hud-mission-bar">
+            <div class="hud-left-mission-col">
+              <div id="hud-mission-bar" class="sci-panel">
                 <div class="mb-hud-title" id="hud-mission-title">MİSSİYA 1 · TƏLİM</div>
-                <div class="mb-hud-progress" id="hud-mission-progress">Hədəf: 0 / 3</div>
-                <div id="hud-boss-timer-wrap" class="mb-boss-timer hidden">
-                  <span>BOSS VAXTI:</span>
-                  <strong id="hud-boss-timer">01:00</strong>
+                <div class="mb-hud-meta">
+                  <span class="mb-hud-progress" id="hud-mission-progress">Hədəf: 0 / 3</span>
+                  <div id="hud-boss-timer-wrap" class="mb-boss-timer hidden">
+                    <span>VAXT:</span>
+                    <strong id="hud-boss-timer">01:00</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div class="sci-panel vitals-card">
+                <div class="vital-row">
+                  <span class="hud-label">CAN</span>
+                  <span id="hud-hp-val" class="vital-num">100 HP</span>
+                </div>
+                <div class="vital-track"><div id="hud-hp-fill" class="vital-fill" style="width:100%"></div></div>
+                <div class="vital-row">
+                  <span class="hud-label">ZİREH</span>
+                  <span id="hud-armor-val" class="vital-num armor">50 ZİREH</span>
+                </div>
+                <div class="vital-track"><div id="hud-armor-fill" class="vital-fill armor" style="width:50%"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hud-stats-strip">
+            <div class="sci-panel hud-card-mini">
+              <span class="hud-label">XAL</span>
+              <span id="hud-score" class="hud-value">0</span>
+            </div>
+            <div class="sci-panel hud-card-mini">
+              <span class="hud-label">DƏQİQLİK</span>
+              <span id="hud-accuracy" class="hud-value">100%</span>
+            </div>
+            <div class="sci-panel hud-card-mini">
+              <span class="hud-label">HƏDƏF</span>
+              <span id="hud-targets" class="hud-value">3 / 3</span>
+            </div>
+          </div>
+
+          <div class="sci-panel gamification-bar">
+            <div class="rank-block">
+              <div class="rank-row">
+                <span class="hud-label">RÜTBƏ</span>
+                <span id="hud-rank-name" class="rank-badge">ƏSGƏR</span>
+              </div>
+              <div class="xp-track">
+                <div id="hud-xp-fill" class="xp-fill" style="width: 0%"></div>
+              </div>
+              <span id="hud-xp-val" class="xp-text">0 XP · Növbəti: 150</span>
+            </div>
+
+            <div class="gamif-pills">
+              <div class="streak-mini">
+                <span class="hud-label">KOMBO</span>
+                <span id="hud-streak" class="hud-value-sm">0 / 3</span>
+                <span id="hud-hyper-badge" class="hyper-tag hidden">3x</span>
+              </div>
+              <div class="shield-mini">
+                <span class="hud-label">QALXAN</span>
+                <div id="hud-shields" class="shield-pips">
+                  <span class="shield-pip active" title="Enerji Qalxanı">◆</span>
+                  <span class="shield-pip active" title="Enerji Qalxanı">◆</span>
+                  <span class="shield-pip active" title="Enerji Qalxanı">◆</span>
                 </div>
               </div>
             </div>
           </div>
-        </div>
+        </aside>
+
+        <!-- Yuxarı Sağ Künc: 40x40 İdarəetmə İkonları və Yığcam Telemetriya -->
+        <aside id="hud-corner-right" aria-label="İdarəetmə və Telemetriya">
+          <div class="hud-icon-actions">
+            <button id="hint-unlock-btn" type="button" class="icon-action-btn" title="[H] Vizual Düstur İpucu (-50 XP)">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 18h6" />
+                <path d="M10 22h4" />
+                <path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2h6c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z" />
+              </svg>
+              <span class="icon-hotkey">H</span>
+            </button>
+
+            <button id="arsenal-open-btn" type="button" class="icon-action-btn arsenal-hud-btn" title="[B] Arsenal & Zireh Mağazası">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+              <span class="icon-hotkey">B</span>
+            </button>
+
+            <div class="icon-status-pill" title="Səs Vəziyyəti [M]">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              </svg>
+              <span id="hud-audio" class="icon-status-text">Açıq (M)</span>
+            </div>
+          </div>
+
+          <div class="hud-top-right">
+            <div class="sci-panel hud-card-mini">
+              <span class="hud-label">MƏSAFƏ / θ</span>
+              <span id="hud-trig" class="hud-value mono theta-accent">-- m | --°</span>
+            </div>
+            <div class="sci-panel hud-card-mini">
+              <span class="hud-label">KÜLƏK</span>
+              <span id="hud-wind-val" class="hud-value mono">0.0 m/s</span>
+            </div>
+            <div class="sci-panel hud-card-mini">
+              <span class="hud-label">FPS</span>
+              <span id="hud-fps" class="hud-value">60</span>
+            </div>
+          </div>
+        </aside>
 
         <!-- Düşmən AI Həyəcan / Sığınacaq Bildirişi -->
         <div id="ai-alert-banner" class="hidden">
@@ -331,60 +344,64 @@
           <span>BULLET CAM · YAVAŞLADILMIŞ TRAJEKTORİYA</span>
         </div>
 
-        <!-- Ballistik Hesablama Paneli (Dürbünlə Kilidləndikdə Sağda Açılır) -->
+        <!-- Ballistik Hesablama Paneli (Aşağı Mərkəz Üfüqi Dock) -->
         <aside id="ballistic-panel" class="hidden" aria-label="Ballistik Hesablama Paneli">
-          <div class="bp-header">
-            <span class="bp-title">BALLİSTİK HESABLAMA PANELİ</span>
-            <span id="bp-mode" class="bp-tag">TRİQONOMETRİYA</span>
+          <div class="bp-dock-left">
+            <div class="bp-header">
+              <span class="bp-title">BALLİSTİK HESABLAMA</span>
+              <span id="bp-mode" class="bp-tag">TRİQONOMETRİYA</span>
+            </div>
+
+            <div class="bp-metrics">
+              <div class="bp-metric adj">
+                <span class="bp-m-label">BİTİŞİK (x)</span>
+                <span id="bp-val-x" class="bp-m-val">-- m</span>
+              </div>
+              <div class="bp-metric opp">
+                <span class="bp-m-label">QARŞI (y)</span>
+                <span id="bp-val-y" class="bp-m-val">-- m</span>
+              </div>
+              <div class="bp-metric hyp">
+                <span class="bp-m-label">HİPOTENUZ (d)</span>
+                <span id="bp-val-d" class="bp-m-val">-- m</span>
+              </div>
+            </div>
+
+            <div id="bp-wind-row" class="bp-extra-row wind hidden"></div>
+            <div id="bp-laser-assist" class="bp-extra-row laser hidden"></div>
+
+            <div class="bp-barrel-wrap">
+              <div class="bp-barrel-head">
+                <span>BUCAQ (θ) LÜLƏ</span>
+                <span id="bp-barrel-angle" class="bp-barrel-deg">0.0°</span>
+              </div>
+              <div id="barrel-preview-box" class="bp-barrel-box">
+                <svg class="bp-protractor" viewBox="0 0 280 110" aria-hidden="true">
+                  <path d="M 54 92 A 76 76 0 0 0 130 16" fill="none" stroke="rgba(56,189,248,0.28)" stroke-width="1.2" stroke-dasharray="3 4" />
+                  <line x1="54" y1="92" x2="255" y2="92" stroke="rgba(16,185,129,0.45)" stroke-width="1" />
+                  <text x="242" y="88" fill="#10B981" font-size="9" font-family="Consolas">0°</text>
+                  <text x="122" y="45" fill="#F59E0B" font-size="9" font-family="Consolas">30°</text>
+                  <text x="108" y="29" fill="#F59E0B" font-size="9" font-family="Consolas">45°</text>
+                  <text x="86" y="18" fill="#F59E0B" font-size="9" font-family="Consolas">60°</text>
+                </svg>
+              </div>
+            </div>
           </div>
 
-          <div class="bp-metrics">
-            <div class="bp-metric green">
-              <span class="bp-m-label">ÜFÜQİ (x)</span>
-              <span id="bp-val-x" class="bp-m-val">-- m</span>
+          <div class="bp-dock-right">
+            <div id="bp-question" class="bp-question">
+              Düzgün yüksəliş bucağını (θ) seçin:
             </div>
-            <div class="bp-metric blue">
-              <span class="bp-m-label">HÜNDÜRLÜK (y)</span>
-              <span id="bp-val-y" class="bp-m-val">-- m</span>
-            </div>
-            <div class="bp-metric red">
-              <span class="bp-m-label">HİPOTENUZ (d)</span>
-              <span id="bp-val-d" class="bp-m-val">-- m</span>
-            </div>
-          </div>
 
-          <div id="bp-wind-row" class="bp-extra-row wind hidden"></div>
-          <div id="bp-laser-assist" class="bp-extra-row laser hidden"></div>
+            <div id="bp-options" class="bp-options"></div>
 
-          <div id="bp-question" class="bp-question">
-            Düzgün yüksəliş bucağını (θ) seçin:
-          </div>
-
-          <div id="bp-options" class="bp-options"></div>
-
-          <button id="bp-hint-btn" type="button" class="bp-hint-btn">
-            [H] Vizual Düstur İpucu (-50 XP)
-          </button>
-
-          <div id="bp-feedback" class="bp-feedback">
-            Seçim üçün <b>[1–4]</b> sıxın və ya <b>[Tab]</b> ilə klikləyin
-          </div>
-
-          <div class="bp-barrel-wrap">
-            <div class="bp-barrel-head">
-              <span>3D LÜLƏ TƏNZİMLƏNMƏSİ</span>
-              <span id="bp-barrel-angle" class="bp-barrel-deg">0.0°</span>
-            </div>
-            <div id="barrel-preview-box" class="bp-barrel-box">
-              <!-- Protraktor dərəcə xətləri (WebGL 3D snayper modelinin üzərində) -->
-              <svg class="bp-protractor" viewBox="0 0 280 110" aria-hidden="true">
-                <path d="M 54 92 A 76 76 0 0 0 130 16" fill="none" stroke="rgba(160,255,210,0.22)" stroke-width="1.2" stroke-dasharray="3 4" />
-                <line x1="54" y1="92" x2="255" y2="92" stroke="rgba(0,255,136,0.35)" stroke-width="1" />
-                <text x="242" y="88" fill="rgba(0,255,136,0.75)" font-size="9" font-family="Consolas">0°</text>
-                <text x="122" y="45" fill="rgba(255,212,59,0.75)" font-size="9" font-family="Consolas">30°</text>
-                <text x="108" y="29" fill="rgba(255,212,59,0.75)" font-size="9" font-family="Consolas">45°</text>
-                <text x="86" y="18" fill="rgba(255,212,59,0.75)" font-size="9" font-family="Consolas">60°</text>
-              </svg>
+            <div class="bp-dock-actions">
+              <button id="bp-hint-btn" type="button" class="bp-hint-btn">
+                [H] Düstur İpucu (-50 XP)
+              </button>
+              <div id="bp-feedback" class="bp-feedback">
+                Seçim üçün <b>[1–4]</b> sıxın və ya <b>[Tab]</b> ilə klikləyin
+              </div>
             </div>
           </div>
         </aside>
@@ -429,7 +446,7 @@
           </div>
         </div>
 
-        <div id="hud-bottom-shell">
+        <div id="hud-bottom-shell" class="sci-panel">
           <div class="hud-bottom-left">
             <div class="controls-mini">
               <span><b>WASD</b> Hərəkət</span>
