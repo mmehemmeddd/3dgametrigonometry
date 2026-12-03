@@ -8,6 +8,7 @@ import { SniperRifle } from './SniperRifle.js';
 import { World } from './World.js';
 import { TrigonometryVisualizer } from './TrigonometryVisualizer.js';
 import { BallisticPanel } from './BallisticPanel.js';
+import { BulletSystem } from './BulletSystem.js';
 
 // --- DOM Elementləri ---
 const menuOverlay = document.getElementById('menu-overlay');
@@ -31,6 +32,7 @@ const scopeAngleEl = document.getElementById('scope-angle');
 const scopeAzimuthEl = document.getElementById('scope-azimuth');
 const lockReticleEl = document.getElementById('lock-reticle');
 const scopeLockStatusEl = document.getElementById('scope-lock-status');
+const bulletCamBanner = document.getElementById('bulletcam-banner');
 
 // --- Səhnə, Kamera və Renderer ---
 const scene = new THREE.Scene();
@@ -127,6 +129,7 @@ const ballisticPanel = new BallisticPanel(audio, (deg, isCorrect) => {
     controls.lock();
   }
 });
+const bulletSystem = new BulletSystem(scene, world, audio);
 const _playerBasePos = new THREE.Vector3();
 const _vizTargetPos = new THREE.Vector3();
 
@@ -471,7 +474,9 @@ function reloadWeapon() {
 }
 
 function fireShot() {
-  if (!controls.isLocked || isReloading || fireCooldown > 0) return;
+  if (!controls.isLocked || isReloading || fireCooldown > 0 || bulletSystem.isBulletCamActive()) {
+    return;
+  }
 
   if (ammo <= 0) {
     audio.playDryFire();
@@ -537,70 +542,89 @@ function fireShot() {
     return;
   }
 
-  // QAYDA: Kilidlənmiş hədəfi vurmaq üçün Ballistik Hesablama Panelindən düzgün cavab seçilməlidir!
+  // QAYDA: Kilidlənmiş hədəfi vurmaq üçün əvvəlcə Ballistik Paneldən cavab seçilməlidir!
+  if (!ballisticPanel.hasSelectedAnswer) {
+    showToast('ƏVVƏLCƏ BALLİSTİK PANELİ CAVABLANDIRIN ([1–4] VƏ YA KLİK)!');
+    updateHUD();
+    return;
+  }
+
+  // SƏHV CAVAB: Güllə seçilən səhv bucaqla hədəfin üstündən və ya altından keçib yerə çırpılır
   if (!ballisticPanel.solvedCorrectly) {
-    showToast('ƏVVƏLCƏ BALLİSTİK PANELİ HƏLL EDİN ([1–4] VƏ YA KLİK)!');
-    world.spawnTracer(muzzlePos, endPoint);
+    lockedTarget.hitMesh.getWorldPosition(_vizTargetPos);
+    bulletSystem.launchMissedBullet({
+      startPos: muzzlePos,
+      targetWorldPos: _vizTargetPos,
+      selectedAngleDeg: ballisticPanel.selectedOption?.angleDeg ?? 0,
+      trueAngleDeg: ballisticPanel.trueAngleDeg,
+      onGroundImpact: (_endPos, overshoot) => {
+        showToast(
+          overshoot
+            ? 'SƏHV BUCAQ — GÜLLƏ HƏDƏFİN ÜSTÜNDƏN KEÇİB YERƏ ÇIRPILDI!'
+            : 'SƏHV BUCAQ — GÜLLƏ HƏDƏFİN ALTINDAN KEÇİB YERƏ ÇIRPILDI!'
+        );
+      },
+    });
     updateHUD();
     if (ammo === 0) {
       setTimeout(() => {
-        if (ammo === 0 && !isReloading) reloadWeapon();
+        if (ammo === 0 && !isReloading && !bulletSystem.isBulletCamActive()) {
+          reloadWeapon();
+        }
       }, 600);
     }
     return;
   }
 
-  // Kilidli dəqiq snayper zərbəsi
+  // DÜZGÜN CAVAB: Bullet Cam (Yavaşladılmış 3D fırlanan güllə izləməsi + Partlayış + Camera Shake)
   const hitTargetObj = lockedTarget;
-  const targetHitPos =
-    hits.length > 0 && hits[0].object.userData.targetRef === hitTargetObj
-      ? hits[0].point.clone()
-      : hitTargetObj.hitMesh.getWorldPosition(new THREE.Vector3());
+  scopeOverlay.classList.add('hidden');
+  crosshair.classList.add('hidden');
+  ballisticPanel.close();
+  trigVisualizer.hide();
+  rifle.root.visible = false;
+  bulletCamBanner.classList.remove('hidden');
 
-  endPoint.copy(targetHitPos);
-  const hitDistance = camera.position.distanceTo(targetHitPos);
-  const isBullseye =
-    (hits.length > 0 && Boolean(hits[0].object.userData.isHeadshot)) ||
-    hitTargetObj.type === 'target';
-
-  shotsHit += 1;
-  const outcome = world.hitTarget(hitTargetObj, targetHitPos, isBullseye);
-
-  if (outcome.hit) {
-    const bonus = 50;
-    const totalPoints = outcome.points + bonus;
-    score += totalPoints;
-    flashHitmarker();
-
-    if (outcome.exploded) {
-      audio.playExplosion(hitDistance);
-      if (outcome.type === 'drone') {
-        showToast(`DÜŞMƏN DRONU MƏHV EDİLDİ! +${totalPoints} XAL`);
-      } else if (outcome.type === 'radar') {
-        showToast(`RADAR MODULU ZƏRƏRSİZLƏŞDİRİLDİ! +${totalPoints} XAL`);
-      } else {
-        showToast(`PARTLAYIŞ! +${totalPoints} XAL`);
+  bulletSystem.launchBulletCam({
+    startPos: muzzlePos,
+    targetObj: hitTargetObj,
+    camera,
+    onImpact: (targetObj, impactPos) => {
+      shotsHit += 1;
+      const outcome = world.hitTarget(targetObj, impactPos, true);
+      if (!outcome.exploded) {
+        world.spawnExplosion(impactPos, 1.45);
       }
-    } else if (outcome.bullseye) {
+      audio.playExplosion(8);
       audio.playHitMarker();
-      showToast(`BALLİSTİK DƏQİQ ZƏRBƏ! +${totalPoints} XAL`);
-    } else {
-      audio.playHitMarker();
-      showToast(`HƏDƏF VURULDU! +${totalPoints} XAL`);
-    }
-  }
 
-  resetLockOn();
-  world.spawnTracer(muzzlePos, endPoint);
-  updateHUD();
+      const bonus = 50;
+      const totalPoints = (outcome.points || 100) + bonus;
+      score += totalPoints;
+      flashHitmarker();
 
-  if (ammo === 0) {
-    setTimeout(() => {
+      if (outcome.type === 'drone') {
+        showToast(`DÜŞMƏN DRONU PARTLADILDI! +${totalPoints} XAL`);
+      } else if (outcome.type === 'radar') {
+        showToast(`RADAR MODULU MƏHV EDİLDİ! +${totalPoints} XAL`);
+      } else {
+        showToast(`DƏQİQ BALLİSTİK PARTLAYIŞ! +${totalPoints} XAL`);
+      }
+      updateHUD();
+    },
+    onFinish: () => {
+      bulletCamBanner.classList.add('hidden');
+      rifle.root.visible = true;
+      setAiming(false);
+      resetLockOn();
+      updateHUD();
       if (ammo === 0 && !isReloading) {
         reloadWeapon();
       }
-    }, 600);
-  }
+    },
+  });
+
+  updateHUD();
 }
 
 // --- Triqonometrik Məsafə, Bucaq və Azimut Ölçən ---
@@ -781,16 +805,7 @@ function animate() {
   requestAnimationFrame(animate);
 
   const deltaTime = Math.min(0.05, clock.getDelta());
-
-  // ADS (8x Dürbün) hamar keçidi və Slow-Motion zaman miqyası
-  const isPlayingActive = controls.isLocked || ballisticCursorMode;
-  const targetAds = isAiming && isPlayingActive && !isReloading ? 1 : 0;
-  adsFactor = THREE.MathUtils.lerp(adsFactor, targetAds, Math.min(1, deltaTime * 12));
-
-  timeScale = THREE.MathUtils.lerp(1.0, 0.28, adsFactor);
-  const worldDelta = deltaTime * timeScale;
-  worldElapsedTime += worldDelta;
-  const playerDelta = deltaTime * THREE.MathUtils.lerp(1.0, 0.48, adsFactor);
+  const inBulletCam = bulletSystem.isBulletCamActive();
 
   if (fireCooldown > 0) {
     fireCooldown = Math.max(0, fireCooldown - deltaTime);
@@ -804,85 +819,106 @@ function animate() {
     }
   }
 
-  // Kamera geri təpməsinin yumşaq tətbiqi
-  if (recoilKickAngle > 0.0005) {
-    const step = recoilKickAngle * Math.min(1, deltaTime * 16);
-    camera.rotation.x = Math.min(Math.PI / 2 - 0.05, camera.rotation.x + step);
-    recoilKickAngle -= step;
-  }
-
-  let isMoving = false;
-  let isSprinting = false;
-  const scopeActive = isPlayingActive && adsFactor > 0.72;
-
-  if (controls.isLocked) {
-    const moveState = handleMovementInput(playerDelta);
-    isMoving = moveState.moving;
-    isSprinting = moveState.isSprinting;
-
-    for (let i = 0; i < STEPS_PER_FRAME; i++) {
-      updatePlayerPhysics(playerDelta / STEPS_PER_FRAME);
-    }
-
-    const horizontalSpeed = Math.hypot(playerVelocity.x, playerVelocity.z);
-    if (playerOnFloor && horizontalSpeed > 2.2) {
-      audio.playFootstep(isSprinting);
-    }
-    audio.setWindIntensity(Math.min(1, horizontalSpeed / 12));
-
-    updateRangefinder();
-    updateLockOn(deltaTime, scopeActive);
-
-    scopeOverlay.classList.toggle('hidden', !scopeActive);
-    crosshair.classList.toggle('hidden', scopeActive);
-  } else if (ballisticCursorMode) {
-    scopeOverlay.classList.toggle('hidden', !scopeActive);
-    crosshair.classList.toggle('hidden', scopeActive);
-  }
-
-  const targetFov = THREE.MathUtils.lerp(NORMAL_FOV, SCOPE_FOV, adsFactor);
-  if (Math.abs(camera.fov - targetFov) > 0.05) {
-    camera.fov = targetFov;
-    camera.updateProjectionMatrix();
-  }
-
-  // 8x Dürbün zoom zamanı siçan həssaslığını azalt
-  controls.pointerSpeed = THREE.MathUtils.lerp(1.0, 0.24, adsFactor);
-
-  rifle.update(deltaTime, {
-    isAiming,
-    isMoving,
-    isSprinting,
-    onFloor: playerOnFloor,
-    adsFactor,
-  });
-
-  updateDynamicSun(worldElapsedTime);
-  world.update(worldDelta, worldElapsedTime);
-  ballisticPanel.update(deltaTime);
-
-  // 8x Dürbün ilə hədəfə kilidlənmə zamanı 3D Düzbucaqlı Üçbucaq vizualizasiyası
-  const activeVizTarget = lockedTarget || candidateTarget;
-  if (scopeActive && activeVizTarget && activeVizTarget.alive) {
-    _playerBasePos.set(
-      playerCapsule.start.x,
-      playerCapsule.start.y - 0.35,
-      playerCapsule.start.z
-    );
-    activeVizTarget.hitMesh.getWorldPosition(_vizTargetPos);
-    trigVisualizer.update({
-      camera,
-      playerBasePos: _playerBasePos,
-      targetWorldPos: _vizTargetPos,
-      lockProgress,
-      isLocked: Boolean(lockedTarget),
-      elapsedTime: performance.now() * 0.001,
-    });
+  if (inBulletCam) {
+    // Bullet Cam zamanı dünya yavaşladılmış rejimdə (0.22x) davam edir
+    const camWorldDelta = deltaTime * 0.22;
+    worldElapsedTime += camWorldDelta;
+    updateDynamicSun(worldElapsedTime);
+    world.update(camWorldDelta, worldElapsedTime);
+    bulletSystem.update(deltaTime, camera);
+    renderer.render(scene, camera);
   } else {
-    trigVisualizer.hide();
-  }
+    // ADS (8x Dürbün) hamar keçidi və Slow-Motion zaman miqyası
+    const isPlayingActive = controls.isLocked || ballisticCursorMode;
+    const targetAds = isAiming && isPlayingActive && !isReloading ? 1 : 0;
+    adsFactor = THREE.MathUtils.lerp(adsFactor, targetAds, Math.min(1, deltaTime * 12));
 
-  renderer.render(scene, camera);
+    timeScale = THREE.MathUtils.lerp(1.0, 0.28, adsFactor);
+    const worldDelta = deltaTime * timeScale;
+    worldElapsedTime += worldDelta;
+    const playerDelta = deltaTime * THREE.MathUtils.lerp(1.0, 0.48, adsFactor);
+
+    // Kamera geri təpməsinin yumşaq tətbiqi
+    if (recoilKickAngle > 0.0005) {
+      const step = recoilKickAngle * Math.min(1, deltaTime * 16);
+      camera.rotation.x = Math.min(Math.PI / 2 - 0.05, camera.rotation.x + step);
+      recoilKickAngle -= step;
+    }
+
+    let isMoving = false;
+    let isSprinting = false;
+    const scopeActive = isPlayingActive && adsFactor > 0.72;
+
+    if (controls.isLocked) {
+      const moveState = handleMovementInput(playerDelta);
+      isMoving = moveState.moving;
+      isSprinting = moveState.isSprinting;
+
+      for (let i = 0; i < STEPS_PER_FRAME; i++) {
+        updatePlayerPhysics(playerDelta / STEPS_PER_FRAME);
+      }
+
+      const horizontalSpeed = Math.hypot(playerVelocity.x, playerVelocity.z);
+      if (playerOnFloor && horizontalSpeed > 2.2) {
+        audio.playFootstep(isSprinting);
+      }
+      audio.setWindIntensity(Math.min(1, horizontalSpeed / 12));
+
+      updateRangefinder();
+      updateLockOn(deltaTime, scopeActive);
+
+      scopeOverlay.classList.toggle('hidden', !scopeActive);
+      crosshair.classList.toggle('hidden', scopeActive);
+    } else if (ballisticCursorMode) {
+      scopeOverlay.classList.toggle('hidden', !scopeActive);
+      crosshair.classList.toggle('hidden', scopeActive);
+    }
+
+    const targetFov = THREE.MathUtils.lerp(NORMAL_FOV, SCOPE_FOV, adsFactor);
+    if (Math.abs(camera.fov - targetFov) > 0.05) {
+      camera.fov = targetFov;
+      camera.updateProjectionMatrix();
+    }
+
+    // 8x Dürbün zoom zamanı siçan həssaslığını azalt
+    controls.pointerSpeed = THREE.MathUtils.lerp(1.0, 0.24, adsFactor);
+
+    rifle.update(deltaTime, {
+      isAiming,
+      isMoving,
+      isSprinting,
+      onFloor: playerOnFloor,
+      adsFactor,
+    });
+
+    updateDynamicSun(worldElapsedTime);
+    world.update(worldDelta, worldElapsedTime);
+    bulletSystem.update(deltaTime, camera);
+    ballisticPanel.update(deltaTime);
+
+    // 8x Dürbün ilə hədəfə kilidlənmə zamanı 3D Düzbucaqlı Üçbucaq vizualizasiyası
+    const activeVizTarget = lockedTarget || candidateTarget;
+    if (scopeActive && activeVizTarget && activeVizTarget.alive) {
+      _playerBasePos.set(
+        playerCapsule.start.x,
+        playerCapsule.start.y - 0.35,
+        playerCapsule.start.z
+      );
+      activeVizTarget.hitMesh.getWorldPosition(_vizTargetPos);
+      trigVisualizer.update({
+        camera,
+        playerBasePos: _playerBasePos,
+        targetWorldPos: _vizTargetPos,
+        lockProgress,
+        isLocked: Boolean(lockedTarget),
+        elapsedTime: performance.now() * 0.001,
+      });
+    } else {
+      trigVisualizer.hide();
+    }
+
+    renderer.render(scene, camera);
+  }
 
   // FPS yeniləməsi
   fpsFrames += 1;

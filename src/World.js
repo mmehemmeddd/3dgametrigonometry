@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ParticleSystem } from './ParticleSystem.js';
 
 function smoothstep(edge0, edge1, x) {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -20,7 +21,7 @@ export class World {
     this.shootableMeshes = [];
     this.targets = [];
     this.drones = [];
-    this.particles = [];
+    this.particleSystem = new ParticleSystem(scene);
     this.tracers = [];
 
     this.radarDishPivot = null;
@@ -940,67 +941,15 @@ export class World {
   }
 
   spawnImpactSparks(position, color = 0xffbe55, count = 12) {
-    const geo = new THREE.BoxGeometry(0.06, 0.06, 0.06);
-    for (let i = 0; i < count; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color,
-        transparent: true,
-        opacity: 1,
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.copy(position);
-      this.scene.add(mesh);
-
-      const velocity = new THREE.Vector3(
-        (Math.random() - 0.5) * 9,
-        Math.random() * 6 + 1.5,
-        (Math.random() - 0.5) * 9
-      );
-      this.particles.push({
-        mesh,
-        velocity,
-        gravity: 16,
-        life: 0.45 + Math.random() * 0.25,
-        maxLife: 0.7,
-        scaleGrow: 0,
-      });
-    }
+    this.particleSystem.spawnSparks(position, color, count);
   }
 
   spawnExplosion(position, scale = 1.0) {
-    const flashLight = new THREE.PointLight(0xff7722, 18 * scale, 26);
-    flashLight.position.copy(position);
-    this.scene.add(flashLight);
+    this.particleSystem.spawnExplosion(position, scale);
+  }
 
-    const sphereGeo = new THREE.SphereGeometry(0.38 * scale, 12, 12);
-    for (let i = 0; i < 30; i++) {
-      const isSmoke = i > 17;
-      const mat = new THREE.MeshBasicMaterial({
-        color: isSmoke ? 0x2b2d30 : i % 2 === 0 ? 0xff922b : 0xff4d00,
-        transparent: true,
-        opacity: isSmoke ? 0.75 : 0.95,
-      });
-      const mesh = new THREE.Mesh(sphereGeo, mat);
-      mesh.position.copy(position);
-      this.scene.add(mesh);
-
-      const speed = isSmoke ? 4 + Math.random() * 5 : 8 + Math.random() * 12;
-      const dir = new THREE.Vector3(
-        Math.random() - 0.5,
-        Math.random() * 0.9 + 0.15,
-        Math.random() - 0.5
-      ).normalize();
-
-      this.particles.push({
-        mesh,
-        velocity: dir.multiplyScalar(speed),
-        gravity: isSmoke ? -1.5 : 14,
-        life: isSmoke ? 1.2 + Math.random() * 0.5 : 0.6 + Math.random() * 0.3,
-        maxLife: isSmoke ? 1.7 : 0.9,
-        scaleGrow: isSmoke ? 2.5 : 0.5,
-        light: i === 0 ? flashLight : null,
-      });
-    }
+  spawnDust(position, scale = 1.0) {
+    this.particleSystem.spawnDust(position, scale);
   }
 
   getActiveTargetCount() {
@@ -1070,32 +1019,7 @@ export class World {
       }
     }
 
-    // Hissəciklər
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.life -= delta;
-      p.velocity.y -= p.gravity * delta;
-      p.mesh.position.addScaledVector(p.velocity, delta);
-
-      if (p.scaleGrow > 0) {
-        p.mesh.scale.addScalar(p.scaleGrow * delta);
-      }
-
-      const ratio = Math.max(0, p.life / p.maxLife);
-      p.mesh.material.opacity = ratio;
-
-      if (p.light) {
-        p.light.intensity = 18 * ratio;
-      }
-
-      if (p.life <= 0) {
-        this.scene.remove(p.mesh);
-        p.mesh.material.dispose();
-        if (p.light) {
-          this.scene.remove(p.light);
-        }
-        this.particles.splice(i, 1);
-      }
-    }
+    // 3D Hissəcik Sistemi (alov, tüstü, toz, qığılcım)
+    this.particleSystem.update(delta);
   }
 }

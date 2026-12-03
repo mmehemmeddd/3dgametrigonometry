@@ -28,6 +28,9 @@ export class BallisticPanel {
     this.currentTargetId = null;
     this.currentChallenge = null;
     this.solvedCorrectly = false;
+    this.hasSelectedAnswer = false;
+    this.selectedOption = null;
+    this.trueAngleDeg = 0;
     this.questionCounter = 0;
 
     this.selectedAngleDeg = 0;
@@ -103,8 +106,11 @@ export class BallisticPanel {
     if (isNewTarget) {
       this.currentTargetId = targetId;
       this.solvedCorrectly = false;
+      this.hasSelectedAnswer = false;
+      this.selectedOption = null;
+      this.trueAngleDeg = angleDeg;
       this.selectedAngleDeg = 0;
-      this.onSelectAngle(0);
+      this.onSelectAngle(0, false);
       this._generateChallenge({ horizDist, absHeight, hypDist, angleDeg });
     }
   }
@@ -114,6 +120,9 @@ export class BallisticPanel {
     this.isOpen = false;
     this.currentTargetId = null;
     this.currentChallenge = null;
+    this.hasSelectedAnswer = false;
+    this.selectedOption = null;
+    this.solvedCorrectly = false;
     this.panelEl.classList.add('hidden');
   }
 
@@ -236,9 +245,9 @@ export class BallisticPanel {
     if (!opt) return false;
 
     this.selectedAngleDeg = opt.angleDeg;
-    if (opt.isCorrect) {
-      this.solvedCorrectly = true;
-    }
+    this.hasSelectedAnswer = true;
+    this.selectedOption = opt;
+    this.solvedCorrectly = Boolean(opt.isCorrect);
     this.onSelectAngle(opt.angleDeg, opt.isCorrect);
 
     const buttons = this.optionsEl.querySelectorAll('.bp-opt-btn');
@@ -250,14 +259,13 @@ export class BallisticPanel {
     });
 
     if (opt.isCorrect) {
-      this.solvedCorrectly = true;
       this.audio.playLockConfirmed();
       this.feedbackEl.className = 'bp-feedback ok';
-      this.feedbackEl.textContent = `DÜZGÜN! Lülə ${opt.angleDeg}° bucağa tənzimləndi.`;
+      this.feedbackEl.textContent = `DÜZGÜN! Lülə ${opt.angleDeg}° oldu — atəş açın!`;
     } else {
       this.audio.playDryFire();
       this.feedbackEl.className = 'bp-feedback err';
-      this.feedbackEl.textContent = `YANLIŞ — Lülə ${opt.angleDeg}° oldu, yenidən hesablayın!`;
+      this.feedbackEl.textContent = `YANLIŞ (${opt.angleDeg}°) — Yenidən seçin və ya sınayın!`;
     }
     return true;
   }

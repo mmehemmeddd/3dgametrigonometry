@@ -813,3 +813,43 @@ canvas {
   pointer-events: none;
 }
 
+/* Bullet Cam Banner */
+#bulletcam-banner {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(12, 16, 22, 0.85);
+  border: 1px solid rgba(255, 146, 43, 0.65);
+  color: #ffd43b;
+  font-family: 'Consolas', monospace;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+.bc-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff4d4f;
+  box-shadow: 0 0 8px #ff4d4f;
+  animation: bcBlink 0.7s infinite alternate;
+}
+
+@keyframes bcBlink {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+

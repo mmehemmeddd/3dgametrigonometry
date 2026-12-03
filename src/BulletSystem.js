@@ -1,0 +1,326 @@
+import * as THREE from 'three';
+
+/**
+ * 3D Fırlanan Güllə, Bullet Cam (yavaşladılmış kamera izləməsi)
+ * və səhv ballistik bucaq üçün parabolik yayınma trayektoriyası.
+ */
+export class BulletSystem {
+  constructor(scene, world, audio) {
+    this.scene = scene;
+    this.world = world;
+    this.audio = audio;
+
+    this.bulletCam = {
+      active: false,
+      phase: 'idle', // 'flying' | 'impact'
+      progress: 0,
+      duration: 1.2,
+      impactTimer: 0,
+      shakeIntensity: 0,
+      startPos: new THREE.Vector3(),
+      targetObj: null,
+      targetPos: new THREE.Vector3(),
+      savedCamPos: new THREE.Vector3(),
+      savedCamQuat: new THREE.Quaternion(),
+      savedFov: 75,
+      onImpact: null,
+      onFinish: null,
+    };
+
+    this.missedBullets = [];
+
+    this._createBulletCamActor();
+    this._tmpPrev = new THREE.Vector3();
+    this._tmpNext = new THREE.Vector3();
+    this._tmpDir = new THREE.Vector3();
+    this._tmpRight = new THREE.Vector3();
+    this._tmpUp = new THREE.Vector3(0, 1, 0);
+  }
+
+  _createBulletModel() {
+    const root = new THREE.Group();
+    const spinGroup = new THREE.Group();
+
+    const brassMat = new THREE.MeshStandardMaterial({
+      color: 0xd9a441,
+      metalness: 0.9,
+      roughness: 0.2,
+    });
+    const copperMat = new THREE.MeshStandardMaterial({
+      color: 0xc85a28,
+      metalness: 0.85,
+      roughness: 0.25,
+    });
+    const glowMat = new THREE.MeshBasicMaterial({
+      color: 0xffaa33,
+    });
+
+    // Güllə gövdəsi (+Z istiqamətində lookAt uyğunluğu üçün)
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.22, 14), brassMat);
+    body.rotation.x = Math.PI / 2;
+
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.16, 14), copperMat);
+    tip.rotation.x = Math.PI / 2;
+    tip.position.z = 0.19;
+
+    // Yivli izləyici quyruq (fırlanmanın aydın görünməsi üçün yan qanadcıqlar)
+    const finMat = new THREE.MeshBasicMaterial({ color: 0xffdd77 });
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.012, 0.08), finMat);
+    fin.position.z = -0.06;
+
+    const tailGlow = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 10), glowMat);
+    tailGlow.position.z = -0.12;
+
+    spinGroup.add(body, tip, fin, tailGlow);
+    root.add(spinGroup);
+
+    const light = new THREE.PointLight(0xff9933, 4.5, 8);
+    root.add(light);
+
+    return { root, spinGroup };
+  }
+
+  _createBulletCamActor() {
+    const { root, spinGroup } = this._createBulletModel();
+    root.visible = false;
+    this.scene.add(root);
+    this.camBulletRoot = root;
+    this.camBulletSpin = spinGroup;
+  }
+
+  isBulletCamActive() {
+    return this.bulletCam.active;
+  }
+
+  /**
+   * Düzgün cavabda Bullet Cam başladır: kamera fırlanan 3D gülləni yavaşladılmış rejimdə izləyir.
+   */
+  launchBulletCam({
+    startPos,
+    targetObj,
+    camera,
+    onImpact,
+    onFinish,
+  }) {
+    const bc = this.bulletCam;
+    bc.active = true;
+    bc.phase = 'flying';
+    bc.progress = 0;
+
+    bc.startPos.copy(startPos);
+    bc.targetObj = targetObj;
+    targetObj.hitMesh.getWorldPosition(bc.targetPos);
+
+    const dist = startPos.distanceTo(bc.targetPos);
+    bc.duration = Math.max(1.05, Math.min(1.65, dist / 46));
+    bc.impactTimer = 0;
+    bc.shakeIntensity = 0;
+
+    bc.savedCamPos.copy(camera.position);
+    bc.savedCamQuat.copy(camera.quaternion);
+    bc.savedFov = camera.fov;
+
+    bc.onImpact = onImpact;
+    bc.onFinish = onFinish;
+
+    this.camBulletRoot.visible = true;
+    this.camBulletRoot.position.copy(startPos);
+    this.audio.playBulletWhoosh();
+  }
+
+  /**
+   * Səhv cavabda güllə seçilən səhv bucaqla hədəfin üstündən və ya altından keçərək yerə çırpılır.
+   */
+  launchMissedBullet({
+    startPos,
+    targetWorldPos,
+    selectedAngleDeg,
+    trueAngleDeg,
+    onGroundImpact,
+  }) {
+    const { root, spinGroup } = this._createBulletModel();
+    root.position.copy(startPos);
+    this.scene.add(root);
+
+    const overshoot = selectedAngleDeg > trueAngleDeg;
+    const angleDiff = Math.max(6, Math.abs(selectedAngleDeg - trueAngleDeg));
+
+    const horizVec = new THREE.Vector3(
+      targetWorldPos.x - startPos.x,
+      0,
+      targetWorldPos.z - startPos.z
+    );
+    const horizDist = Math.max(6, horizVec.length());
+    const horizDir = horizVec.clone().normalize();
+
+    // Hədəf məsafəsində şaquli sapma (+ yuxarıdan, - aşağıdan)
+    const missOffsetY = overshoot
+      ? Math.min(9.5, 3.2 + angleDiff * 0.16)
+      : -Math.min(7.5, 2.4 + angleDiff * 0.14);
+
+    // Düşmə nöqtəsi: yuxarıdan keçibsə hədəfdən irəlidə, aşağıdan keçibsə hədəfdən əvvəl
+    const landingDist = overshoot
+      ? Math.min(122, horizDist + 14 + angleDiff * 0.35)
+      : Math.max(8, horizDist * 0.68);
+
+    const landX = THREE.MathUtils.clamp(startPos.x + horizDir.x * landingDist, -124, 124);
+    const landZ = THREE.MathUtils.clamp(startPos.z + horizDir.z * landingDist, -124, 124);
+    const landY = this.world.getTerrainHeight(landX, landZ);
+    const endPos = new THREE.Vector3(landX, landY, landZ);
+
+    // Kvadratik Bezye idarə nöqtəsi (hədəfin üstündən və ya altından keçməsini təmin edir)
+    const passPoint = targetWorldPos.clone();
+    passPoint.y = Math.max(
+      this.world.getTerrainHeight(targetWorldPos.x, targetWorldPos.z) + 0.4,
+      targetWorldPos.y + missOffsetY
+    );
+
+    const controlPos = overshoot
+      ? passPoint.clone().multiplyScalar(2).sub(startPos.clone().lerp(endPos, 0.5))
+      : startPos.clone().lerp(endPos, 0.5).setY(Math.max(landY + 0.4, passPoint.y));
+
+    const flightDuration = overshoot ? 0.82 : 0.56;
+
+    this.missedBullets.push({
+      root,
+      spinGroup,
+      startPos: startPos.clone(),
+      controlPos,
+      endPos,
+      progress: 0,
+      duration: flightDuration,
+      overshoot,
+      onGroundImpact,
+    });
+  }
+
+  _evalQuadBezier(p0, p1, p2, t, out) {
+    const inv = 1 - t;
+    out
+      .set(0, 0, 0)
+      .addScaledVector(p0, inv * inv)
+      .addScaledVector(p1, 2 * inv * t)
+      .addScaledVector(p2, t * t);
+    return out;
+  }
+
+  update(deltaTime, camera) {
+    // 1. Səhv güllələrin uçuşu və yerə çırpılması
+    for (let i = this.missedBullets.length - 1; i >= 0; i--) {
+      const mb = this.missedBullets[i];
+      mb.progress += deltaTime / mb.duration;
+      const t = Math.min(1, mb.progress);
+
+      this._evalQuadBezier(mb.startPos, mb.controlPos, mb.endPos, t, this._tmpNext);
+      mb.root.position.copy(this._tmpNext);
+
+      const tLook = Math.min(1, t + 0.04);
+      this._evalQuadBezier(mb.startPos, mb.controlPos, mb.endPos, tLook, this._tmpPrev);
+      if (this._tmpPrev.distanceToSquared(this._tmpNext) > 0.0001) {
+        mb.root.lookAt(this._tmpPrev);
+      }
+      mb.spinGroup.rotation.z += deltaTime * 48;
+
+      if (Math.random() < 0.65) {
+        this.world.spawnImpactSparks(mb.root.position, 0xffaa55, 1);
+      }
+
+      if (mb.progress >= 1) {
+        this.world.spawnDust(mb.endPos, 1.35);
+        this.audio.playWarningBuzzer();
+        if (mb.onGroundImpact) {
+          mb.onGroundImpact(mb.endPos, mb.overshoot);
+        }
+        this.scene.remove(mb.root);
+        this.missedBullets.splice(i, 1);
+      }
+    }
+
+    // 2. Bullet Cam (Düzgün cavab zamanı kamera fırlanan gülləni izləyir)
+    const bc = this.bulletCam;
+    if (!bc.active) return;
+
+    if (bc.phase === 'flying') {
+      bc.progress += deltaTime / bc.duration;
+      const t = Math.min(1, bc.progress);
+
+      if (bc.targetObj && bc.targetObj.alive) {
+        bc.targetObj.hitMesh.getWorldPosition(bc.targetPos);
+      }
+
+      // Yüngül parabolik ballistik qövs + fırlanan 3D güllə
+      this._tmpNext.lerpVectors(bc.startPos, bc.targetPos, t);
+      const arcLift = Math.sin(t * Math.PI) * Math.min(2.2, bc.startPos.distanceTo(bc.targetPos) * 0.025);
+      this._tmpNext.y += arcLift;
+
+      this.camBulletRoot.position.copy(this._tmpNext);
+      this.camBulletRoot.lookAt(bc.targetPos);
+      this.camBulletSpin.rotation.z += deltaTime * 55;
+
+      // Güllənin arxasında yüngül parlaq iz
+      if (Math.random() < 0.8) {
+        this.world.spawnImpactSparks(this._tmpNext, 0xffcc66, 1);
+      }
+
+      // Kameranı güllənin arxa-sağ-üst tərəfinə yerləşdir
+      this._tmpDir.subVectors(bc.targetPos, this._tmpNext).normalize();
+      this._tmpRight.crossVectors(this._tmpDir, this._tmpUp).normalize();
+
+      camera.position
+        .copy(this._tmpNext)
+        .addScaledVector(this._tmpDir, -1.55)
+        .addScaledVector(this._tmpRight, 0.36)
+        .addScaledVector(this._tmpUp, 0.18);
+
+      const lookAhead = this._tmpPrev.copy(this._tmpNext).addScaledVector(this._tmpDir, 4.5);
+      camera.lookAt(lookAhead);
+
+      if (Math.abs(camera.fov - 46) > 0.2) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, 46, Math.min(1, deltaTime * 10));
+        camera.updateProjectionMatrix();
+      }
+
+      if (bc.progress >= 1) {
+        bc.phase = 'impact';
+        bc.impactTimer = 0.78;
+        bc.shakeIntensity = 0.75;
+        this.camBulletRoot.visible = false;
+
+        if (bc.onImpact) {
+          bc.onImpact(bc.targetObj, bc.targetPos.clone());
+        }
+      }
+    } else if (bc.phase === 'impact') {
+      bc.impactTimer -= deltaTime;
+
+      // Partlayış yerini izləmə + Ekran Titrəməsi (Camera Shake)
+      this._tmpDir.subVectors(bc.targetPos, bc.startPos).normalize();
+      this._tmpRight.crossVectors(this._tmpDir, this._tmpUp).normalize();
+
+      camera.position
+        .copy(bc.targetPos)
+        .addScaledVector(this._tmpDir, -4.8)
+        .addScaledVector(this._tmpRight, 1.1)
+        .addScaledVector(this._tmpUp, 1.3);
+
+      const shake = bc.shakeIntensity * Math.max(0, bc.impactTimer / 0.78);
+      camera.position.x += (Math.random() - 0.5) * shake;
+      camera.position.y += (Math.random() - 0.5) * shake;
+      camera.position.z += (Math.random() - 0.5) * shake;
+      camera.lookAt(bc.targetPos);
+
+      if (bc.impactTimer <= 0) {
+        bc.active = false;
+        bc.phase = 'idle';
+        camera.position.copy(bc.savedCamPos);
+        camera.quaternion.copy(bc.savedCamQuat);
+        camera.fov = bc.savedFov;
+        camera.updateProjectionMatrix();
+
+        if (bc.onFinish) {
+          bc.onFinish();
+        }
+      }
+    }
+  }
+}

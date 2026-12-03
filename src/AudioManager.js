@@ -508,4 +508,60 @@ export class AudioManager {
       osc.stop(t + 0.07);
     });
   }
+
+  /**
+   * Səhv ballistik cavab / yayınma xəbərdarlıq siqnalı
+   */
+  playWarningBuzzer() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    [0, 0.16].forEach((offset, idx) => {
+      const t = now + offset;
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(idx === 0 ? 370 : 280, t);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1250, t);
+
+      gain.gain.setValueAtTime(0.18, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.14);
+    });
+  }
+
+  /**
+   * Bullet Cam zamanı fırlanan güllənin hava yarma səsi
+   */
+  playBulletWhoosh() {
+    if (!this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(900, now);
+    filter.frequency.exponentialRampToValueAtTime(320, now + 0.9);
+    filter.Q.setValueAtTime(2.5, now);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.02, now);
+    gain.gain.linearRampToValueAtTime(0.24, now + 0.25);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(now);
+    src.stop(now + 1.05);
+  }
 }
