@@ -156,42 +156,68 @@ export class World {
     };
   }
 
-  _createGroundDetailTexture() {
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 512;
-    const ctx = canvas.getContext('2d');
+  _createCyberGridTextures() {
+    const createCanvasTex = (isEmissive) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
 
-    ctx.fillStyle = '#c8c8c8';
-    ctx.fillRect(0, 0, 512, 512);
+      if (isEmissive) {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, 512, 512);
+      } else {
+        ctx.fillStyle = '#11102a';
+        ctx.fillRect(0, 0, 512, 512);
 
-    for (let i = 0; i < 6000; i++) {
-      const x = Math.random() * 512;
-      const y = Math.random() * 512;
-      const v = 165 + Math.floor(Math.random() * 65);
-      ctx.fillStyle = `rgb(${v},${v},${v})`;
-      ctx.fillRect(x, y, 2, 2);
-    }
+        // Taktiki mikro-kafel ton fərqi
+        ctx.fillStyle = 'rgba(30, 27, 75, 0.35)';
+        ctx.fillRect(0, 0, 256, 256);
+        ctx.fillRect(256, 256, 256, 256);
+      }
 
-    ctx.strokeStyle = 'rgba(0,0,0,0.06)';
-    ctx.lineWidth = 1;
-    for (let i = 0; i <= 512; i += 64) {
+      // İncə alt-şəbəkə xətləri (4x4 daxili taktiki bölmələr)
+      ctx.strokeStyle = isEmissive ? 'rgba(58, 134, 255, 0.24)' : 'rgba(58, 134, 255, 0.2)';
+      ctx.lineWidth = 1.5;
+      for (let i = 128; i < 512; i += 128) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i, 512);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, i);
+        ctx.lineTo(512, i);
+        ctx.stroke();
+      }
+
+      // Əsas neon cyber-grid çərçivə xətləri
+      ctx.strokeStyle = isEmissive ? 'rgba(0, 245, 212, 0.62)' : 'rgba(0, 245, 212, 0.45)';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(0, 0, 512, 512);
+
+      // Kəsişmə nöqtələrində incə + nişanı
+      ctx.strokeStyle = isEmissive ? 'rgba(255, 183, 3, 0.72)' : 'rgba(255, 183, 3, 0.55)';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(i, 0);
-      ctx.lineTo(i, 512);
+      ctx.moveTo(244, 256);
+      ctx.lineTo(268, 256);
+      ctx.moveTo(256, 244);
+      ctx.lineTo(256, 268);
       ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, i);
-      ctx.lineTo(512, i);
-      ctx.stroke();
-    }
 
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(32, 32);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(36, 36);
+      tex.anisotropy = 4;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    return {
+      map: createCanvasTex(false),
+      emissiveMap: createCanvasTex(true),
+    };
   }
 
   _buildTerrain() {
@@ -203,11 +229,10 @@ export class World {
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
 
-    const tex = this.assets?.textures;
-    const dirtColor = new THREE.Color(tex?.grassTex ? 0xc2b99e : 0x7c7058);
-    const grassColor = new THREE.Color(tex?.grassTex ? 0xffffff : 0x4a5d36);
-    const rockColor = new THREE.Color(tex?.grassTex ? 0x9ea2a6 : 0x63666a);
-    const roadColor = new THREE.Color(tex?.grassTex ? 0x8c8a84 : 0x45494e);
+    const flatCyber = new THREE.Color(0xdbeafe);
+    const laneCyber = new THREE.Color(0xbfdbfe);
+    const slopeCyber = new THREE.Color(0xc4b5fd);
+    const ridgeCyber = new THREE.Color(0xa78bfa);
     const tmpColor = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
@@ -216,15 +241,15 @@ export class World {
       const y = this.getTerrainHeight(x, z);
       pos.setY(i, y);
 
-      // Rəng qarışımı: mərkəzi zolaq asfalt/torpaq, təpələr real ot və qaya
+      // Cyber-grid taktiki poliqon relyef rəngləndirməsi
       if (Math.abs(x) < 12 && z > -50 && z < 30) {
-        tmpColor.copy(roadColor).lerp(dirtColor, 0.28);
+        tmpColor.copy(laneCyber);
       } else if (y < 0.8) {
-        tmpColor.copy(dirtColor).lerp(grassColor, 0.55);
+        tmpColor.copy(flatCyber);
       } else if (y < 6.5) {
-        tmpColor.copy(grassColor).lerp(dirtColor, 0.15);
+        tmpColor.copy(flatCyber).lerp(slopeCyber, smoothstep(0.8, 6.5, y));
       } else {
-        tmpColor.copy(grassColor).lerp(rockColor, smoothstep(6.5, 12.5, y));
+        tmpColor.copy(slopeCyber).lerp(ridgeCyber, smoothstep(6.5, 12.5, y));
       }
 
       colors[i * 3] = tmpColor.r;
@@ -235,11 +260,15 @@ export class World {
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
 
+    const cyberTex = this._createCyberGridTextures();
     const terrainMat = new THREE.MeshStandardMaterial({
-      map: tex?.grassTex || this._createGroundDetailTexture(),
+      map: cyberTex.map,
+      emissiveMap: cyberTex.emissiveMap,
+      emissive: new THREE.Color(0xffffff),
+      emissiveIntensity: 0.62,
       vertexColors: true,
-      roughness: 0.92,
-      metalness: 0.04,
+      roughness: 0.72,
+      metalness: 0.28,
     });
 
     const terrainMesh = new THREE.Mesh(geo, terrainMat);
@@ -247,11 +276,18 @@ export class World {
     this.collisionGroup.add(terrainMesh);
     this.shootableMeshes.push(terrainMesh);
 
-    // Təlim poliqonu məsafə xətləri (10m, 25m, 50m)
+    // Təlim poliqonu neon məsafə xətləri (10m, 25m, 45m)
+    const rangeStripMat = new THREE.MeshStandardMaterial({
+      color: 0x00f5d4,
+      emissive: 0x00f5d4,
+      emissiveIntensity: 0.95,
+      roughness: 0.25,
+      metalness: 0.3,
+    });
     [-10, -25, -45].forEach((z) => {
       const strip = new THREE.Mesh(
-        new THREE.BoxGeometry(24, 0.04, 0.28),
-        this.mats.hazard
+        new THREE.BoxGeometry(24, 0.04, 0.24),
+        rangeStripMat
       );
       strip.position.set(0, 0.03, z);
       strip.receiveShadow = true;
@@ -912,6 +948,7 @@ export class World {
     eye.userData.isHeadshot = true;
 
     this.shootableMeshes.push(core, topArmor, eye);
+    this._attachTargetHighlight(droneTarget, group, 0xff2a6d, 1.5, 3.8);
     this.targets.push(droneTarget);
     this.drones.push(droneTarget);
   }
@@ -981,6 +1018,7 @@ export class World {
       this.shootableMeshes.push(core, ringA, ringB);
       this._attachRobotToTarget(orbitTarget, group, { x: 0, y: 0.25, z: 0 }, 0.48, 'Idle');
       this._attachThermalAndAlert(orbitTarget, group);
+      this._attachTargetHighlight(orbitTarget, group, cfg.color, 1.65, 4.0);
       this.targets.push(orbitTarget);
     });
   }
@@ -1023,6 +1061,52 @@ export class World {
     targetObj.alertActive = false;
     targetObj.alertTimer = 4.0;
     targetObj.alertLaser = alertLaser;
+  }
+
+  /**
+   * Düşmən və hədəf 3D obyektlərinin üzərinə yavaşca fırlanan hədəf halqaları və PointLight əlavə edir.
+   */
+  _attachTargetHighlight(targetObj, parentGroup, colorHex = 0xff2a6d, ringRadius = 1.65, lightIntensity = 4.5) {
+    const ringRig = new THREE.Group();
+    ringRig.position.y = 0.72;
+
+    const outerMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(colorHex).multiplyScalar(1.9),
+      transparent: true,
+      opacity: 0.85,
+      toneMapped: false,
+    });
+    const outerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(ringRadius, 0.045, 10, 44),
+      outerMat
+    );
+    outerRing.rotation.x = Math.PI / 2 - 0.22;
+
+    const innerMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0x00f5d4).multiplyScalar(1.75),
+      transparent: true,
+      opacity: 0.75,
+      toneMapped: false,
+    });
+    const innerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(ringRadius * 0.76, 0.032, 8, 36),
+      innerMat
+    );
+    innerRing.rotation.x = Math.PI / 2 + 0.26;
+    innerRing.rotation.z = 0.3;
+
+    ringRig.add(outerRing, innerRing);
+    parentGroup.add(ringRig);
+
+    const pointLight = new THREE.PointLight(colorHex, lightIntensity, 22, 1.4);
+    pointLight.position.set(0, 1.85, 0.35);
+    parentGroup.add(pointLight);
+
+    targetObj.targetRingRig = ringRig;
+    targetObj.outerTargetRing = outerRing;
+    targetObj.innerTargetRing = innerRing;
+    targetObj.targetLight = pointLight;
+    targetObj.targetLightBaseIntensity = lightIntensity;
   }
 
   /**
@@ -1116,6 +1200,7 @@ export class World {
       this.shootableMeshes.push(board, ring, core);
       this._attachRobotToTarget(m1Target, group, { x: 0, y: -1.15, z: 0.4 }, 0.56, 'Walking');
       this._attachThermalAndAlert(m1Target, group);
+      this._attachTargetHighlight(m1Target, group, cfg.color, 1.55, 3.8);
       this.targets.push(m1Target);
     });
   }
@@ -1178,6 +1263,7 @@ export class World {
       this.shootableMeshes.push(dish, core);
       this._attachRobotToTarget(radarTarget, group, { x: 1.55, y: -0.65, z: 0 }, 0.52, 'Walking');
       this._attachThermalAndAlert(radarTarget, group);
+      this._attachTargetHighlight(radarTarget, group, 0x00f5d4, 1.85, 4.2);
       this.targets.push(radarTarget);
     });
   }
@@ -1339,11 +1425,13 @@ export class World {
         const match = t.missionId === missionNum;
         t.alive = match;
         t.group.visible = match;
+        if (t.targetLight) t.targetLight.visible = match;
         t.respawnTimer = Infinity;
       } else {
         // Arxa plan əyləncə çəlləkləri/hədəfləri: diqqəti yayındırmamaq üçün gizli saxla
         t.alive = false;
         t.group.visible = false;
+        if (t.targetLight) t.targetLight.visible = false;
         t.respawnTimer = Infinity;
       }
     }
@@ -1474,11 +1562,11 @@ export class World {
       const isSide = spec.role === 'side';
       const coreColor = isSide
         ? spec.mandatory
-          ? 0xf59e0b
-          : 0x38bdf8
+          ? 0xffb703
+          : 0x00f5d4
         : spec.kind === 'boss'
-          ? 0xef4444
-          : 0x0ea5e9;
+          ? 0xff2a6d
+          : 0xff2a6d;
 
       // Dayaq platforması / qüllə özülü (kənardakı düşmən havada asılı qalmasın deyə)
       if (!isSide || spec.kind !== 'drone') {
@@ -1593,6 +1681,13 @@ export class World {
         spec.patrolAmp > 0 ? 'Walking' : 'Idle'
       );
       this._attachThermalAndAlert(procTarget, group);
+      this._attachTargetHighlight(
+        procTarget,
+        group,
+        coreColor,
+        isSide ? 1.45 : 1.95,
+        isSide ? 4.2 : 5.5
+      );
       this.targets.push(procTarget);
       this.proceduralTargets.push(procTarget);
     });
@@ -1671,6 +1766,7 @@ export class World {
     targetObj.alive = false;
     targetObj.group.visible = false;
     targetObj.alertActive = false;
+    if (targetObj.targetLight) targetObj.targetLight.visible = false;
     if (targetObj.alertLaser) targetObj.alertLaser.visible = false;
     if (targetObj.thermalMesh) targetObj.thermalMesh.visible = false;
 
@@ -1882,9 +1978,24 @@ export class World {
           if (t.respawnTimer <= 0) {
             t.alive = true;
             t.group.visible = true;
+            if (t.targetLight) t.targetLight.visible = true;
           }
         }
         continue;
+      }
+
+      // Yavaşca fırlanan hədəf halqaları (target rings) və PointLight nəbzi
+      if (t.outerTargetRing) {
+        t.outerTargetRing.rotation.z += delta * 0.65;
+        t.outerTargetRing.rotation.y += delta * 0.35;
+      }
+      if (t.innerTargetRing) {
+        t.innerTargetRing.rotation.z -= delta * 0.85;
+        t.innerTargetRing.rotation.x += delta * 0.25;
+      }
+      if (t.targetLight && t.targetLight.visible) {
+        t.targetLight.intensity =
+          (t.targetLightBaseIntensity || 4.5) * (0.9 + 0.18 * Math.sin(elapsedTime * 3.2 + (t.phase || 0)));
       }
 
       if (t.type === 'procedural') {

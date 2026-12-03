@@ -47,12 +47,12 @@ const aiAlertText = document.getElementById('ai-alert-text');
 const killBanner = document.getElementById('kill-banner');
 const killBannerSub = document.getElementById('kill-banner-sub');
 
-// --- Səhnə, Kamera və Renderer (Dərin Kosmik Bənövşəyi-Göy Səma & Arcade-Tactical İşıqlandırma) ---
+// --- Səhnə, Kamera və Renderer (Dərin Kosmik Bənövşəyi-Göy Səma #0F0C29 -> #1E1B4B & FogExp2) ---
 const scene = new THREE.Scene();
-const skyColor = new THREE.Color(0x0c0924);
-const fogColor = new THREE.Color(0x1f144b);
+const skyColor = new THREE.Color(0x0f0c29);
+const fogColor = new THREE.Color(0x18143e);
 scene.background = skyColor;
-scene.fog = new THREE.FogExp2(fogColor.getHex(), 0.0038);
+scene.fog = new THREE.FogExp2(fogColor.getHex(), 0.0044);
 
 const NORMAL_FOV = 75;
 const SCOPE_FOV = 20;
@@ -77,15 +77,15 @@ document.getElementById('app').prepend(renderer.domElement);
 
 const postFX = new PostProcessingManager(renderer, scene, camera);
 
-// Dərin kosmik bənövşəyi-göy atmosferik səma qübbəsi (Sky Dome)
+// Dərin kosmik bənövşəyi-göy atmosferik səma qübbəsi (#0F0C29 -> #1E1B4B)
 const skyDomeMat = new THREE.ShaderMaterial({
   side: THREE.BackSide,
   depthWrite: false,
   fog: false,
   uniforms: {
-    uTopColor: { value: new THREE.Color(0x08051a) },
-    uHorizonColor: { value: new THREE.Color(0x2e1b69) },
-    uBottomColor: { value: new THREE.Color(0x130b33) },
+    uTopColor: { value: new THREE.Color(0x0f0c29) },
+    uHorizonColor: { value: new THREE.Color(0x1e1b4b) },
+    uBottomColor: { value: new THREE.Color(0x09071a) },
   },
   vertexShader: /* glsl */ `
     varying vec3 vWorldDir;
@@ -99,11 +99,28 @@ const skyDomeMat = new THREE.ShaderMaterial({
     uniform vec3 uHorizonColor;
     uniform vec3 uBottomColor;
     varying vec3 vWorldDir;
+
+    float starHash(vec3 p) {
+      p = fract(p * 0.3183099 + 0.1);
+      p *= 17.0;
+      return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+    }
+
     void main() {
       float h = vWorldDir.y;
       vec3 col = h >= 0.0
-        ? mix(uHorizonColor, uTopColor, pow(clamp(h, 0.0, 1.0), 0.55))
+        ? mix(uHorizonColor, uTopColor, pow(clamp(h, 0.0, 1.0), 0.6))
         : mix(uHorizonColor, uBottomColor, clamp(-h * 3.0, 0.0, 1.0));
+
+      // Yüksək kosmik səmada incə ulduz parıltısı
+      if (h > 0.06) {
+        vec3 grid = floor(vWorldDir * 170.0);
+        float s = starHash(grid);
+        if (s > 0.9965) {
+          float tw = smoothstep(0.06, 0.35, h) * ((s - 0.9965) / 0.0035);
+          col += vec3(0.55, 0.72, 1.0) * tw * 0.65;
+        }
+      }
       gl_FragColor = vec4(col, 1.0);
     }
   `,
@@ -158,12 +175,12 @@ function updateDynamicSun(elapsedTime) {
   sunLight.color.setRGB(0.84 + warmth * 0.14, 0.85 + warmth * 0.1, 1.0);
   sunLight.intensity = 2.0 + warmth * 0.45;
 
-  // Dərin kosmik bənövşəyi-göy üfüq keçidi
-  skyDomeMat.uniforms.uTopColor.value.setRGB(0.04 + warmth * 0.02, 0.03 + warmth * 0.02, 0.13 + warmth * 0.05);
-  skyDomeMat.uniforms.uHorizonColor.value.setRGB(0.2 + warmth * 0.08, 0.12 + warmth * 0.06, 0.44 + warmth * 0.1);
+  // Dərin kosmik bənövşəyi-göy gradient (#0F0C29 -> #1E1B4B) və yumşaq FogExp2 sinxronu
+  skyDomeMat.uniforms.uTopColor.value.setHex(0x0f0c29);
+  skyDomeMat.uniforms.uHorizonColor.value.setHex(0x1e1b4b);
   fogColor.copy(skyDomeMat.uniforms.uHorizonColor.value).lerp(
     skyDomeMat.uniforms.uTopColor.value,
-    0.45
+    0.35
   );
   scene.fog.color.copy(fogColor);
 }
