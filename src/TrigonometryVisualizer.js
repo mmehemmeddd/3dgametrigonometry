@@ -26,9 +26,9 @@ export class TrigonometryVisualizer {
     this._up = new THREE.Vector3(0, 1, 0);
 
     this.colors = {
-      horizontal: 0x00ff88, // Yaşıl neon
-      vertical: 0x00b4ff,   // Mavi neon
-      hypotenuse: 0xff451f, // Qırmızı/narıncı neon
+      horizontal: 0x3b82f6, // Bitişik tərəf (Mavi #3B82F6)
+      vertical: 0xef4444,   // Qarşı tərəf (Qırmızı #EF4444)
+      hypotenuse: 0x10b981, // Hipotenuz (Yaşıl #10B981)
     };
 
     this._createLines();

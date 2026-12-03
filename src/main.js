@@ -268,8 +268,23 @@ const arsenal = new ArsenalManager(audio, gamification, {
 let missionStartedOnce = false;
 let suppressPauseMenu = false;
 
+function selectActiveTarget(targetObj) {
+  if (!targetObj || !targetObj.alive || !world) return;
+  world.setSelectedTarget(targetObj.id);
+  missionManager.updateProceduralHUD({
+    missionData: missionManager.currentMissionData,
+    progress: world.getProceduralProgress(),
+    activeTarget: targetObj,
+  });
+  showToast(`AKTİV HƏDƏF: ${targetObj.name || getTargetLabel(targetObj)}`);
+}
+
+miniMap.setTargetClickHandler((t) => {
+  selectActiveTarget(t);
+});
+
 const missionManager = new MissionManager({
-  onStartMission: (missionNum, isFreshRestart = false) => {
+  onStartMission: (missionNum, isFreshRestart = false, missionData = null) => {
     audio.init();
     arsenal.close(false);
     if (isFreshRestart) {
@@ -285,17 +300,42 @@ const missionManager = new MissionManager({
     } else {
       arsenal.resetHealth();
     }
-    world.setActiveMission(missionNum);
+
+    _playerBasePos.set(
+      playerCapsule.start.x,
+      playerCapsule.start.y - 0.35,
+      playerCapsule.start.z
+    );
+
+    const activeData = missionData || missionManager.prepareMission(missionNum, _playerBasePos);
+    world.loadProceduralMission(activeData, _playerBasePos);
     world.resetAlerts();
-    rollWindForMission(missionNum);
-    missionManager.updateHUDProgress(world.getMissionProgress(missionNum));
+
+    if (activeData.wind) {
+      windInfo.active = activeData.wind.active;
+      windInfo.speed = activeData.wind.speed;
+      windInfo.angleObj = activeData.wind.angleObj;
+      if (hudWindVal) {
+        hudWindVal.textContent = windInfo.active
+          ? `${windInfo.speed.toFixed(1)} m/s (${windInfo.angleObj.radLabel})`
+          : '0.0 m/s (Sakit)';
+      }
+    } else {
+      rollWindForMission(missionNum);
+    }
+
+    missionManager.updateProceduralHUD({
+      missionData: activeData,
+      progress: world.getProceduralProgress(),
+      activeTarget: world.getSelectedTarget(),
+    });
     maxAmmo = arsenal.getActiveWeaponSpec().maxAmmo;
     ammo = maxAmmo;
     isReloading = false;
     resetLockOn();
     updateHUD();
     safeLockPointer();
-    showToast(`${missionManager.getMissionConfig(missionNum).name} BAŞLADI!`);
+    showToast(`${activeData.badgeText} BAŞLADI!`);
   },
 });
 const _playerBasePos = new THREE.Vector3();
@@ -592,6 +632,7 @@ function resetLockOn() {
 }
 
 function getTargetLabel(targetObj) {
+  if (targetObj.name) return targetObj.name.toUpperCase();
   switch (targetObj.type) {
     case 'training':
       return `TƏLİM (${targetObj.fixedAngleDeg}°)`;
@@ -654,6 +695,24 @@ function updateLockOn(deltaTime, scopeActive) {
   }
 
   if (foundTarget) {
+    if (foundTarget.id && world.selectedTargetId !== foundTarget.id) {
+      world.setSelectedTarget(foundTarget.id);
+      missionManager.updateProceduralHUD({
+        missionData: missionManager.currentMissionData,
+        progress: world.getProceduralProgress(),
+        activeTarget: foundTarget,
+      });
+    }
+
+    if (foundTarget.shieldLocked) {
+      lockedTarget = null;
+      ballisticPanel.close();
+      lockReticleEl.className = 'lock-acquiring';
+      scopeLockStatusEl.className = 'scope-lock-status acquiring';
+      scopeLockStatusEl.textContent = `QALXAN AKTİVDİR (${getTargetLabel(foundTarget)}) — ƏVVƏLCƏ YAN DÜŞMƏNİ VURUN!`;
+      return;
+    }
+
     if (foundTarget !== candidateTarget) {
       candidateTarget = foundTarget;
       lockedTarget = null;
@@ -707,6 +766,7 @@ function updateLockOn(deltaTime, scopeActive) {
         windInfo,
         laserRangefinder: weaponSpec.laserRangefinder,
         trigMode: foundTarget.trigMode || null,
+        mathSpec: foundTarget.mathSpec || null,
       });
     } else {
       lockedTarget = null;
@@ -887,34 +947,37 @@ function fireShot() {
       audio.playHitMarker();
       postFX.triggerAberration(0.011);
 
-      const { gainedXP, mult } = gamification.recordAccurateHit(85);
-      const bonus = 50;
-      const totalPoints = ((outcome.points || 100) + bonus) * mult;
+      const { gainedXP, mult } = gamification.recordAccurateHit(100);
+      const bonus = outcome.role === 'side' && !outcome.mandatory ? 150 : 50;
+      const totalPoints = ((outcome.points || 150) + bonus) * mult;
       score += totalPoints;
       flashHitmarker();
 
       const multTag = mult > 1 ? ` [${mult}x KOMBO · HİPER-LAZER]` : '';
       const bannerTitle =
-        outcome.type === 'bossGen'
-          ? `${targetObj.shieldName || 'BOSS QALXANI'} MƏHV EDİLDİ!`
+        outcome.role === 'side'
+          ? `${targetObj.name?.toUpperCase() || 'YAN DÜŞMƏN'} MƏHV EDİLDİ!`
           : 'HEADSHOT · DƏQİQ HESABLAMA!';
       showKillBanner(bannerTitle, `+${totalPoints} XAL · +${gainedXP} XP${multTag}`);
 
-      if (outcome.type === 'bossGen') {
-        showToast(`KOMANDA KREYSERİ QALXANI MƏHV EDİLDİ! +${totalPoints} XAL · +${gainedXP} XP${multTag}`);
-      } else if (outcome.type === 'towerRadar') {
-        showToast(`QÜLLƏ RADARI MƏHV EDİLDİ! +${totalPoints} XAL · +${gainedXP} XP${multTag}`);
-      } else if (outcome.type === 'training') {
-        showToast(`TƏLİM HƏDƏFİ VURULDU! +${totalPoints} XAL · +${gainedXP} XP${multTag}`);
-      } else if (outcome.type === 'orbit') {
-        showToast(`VAHİD ÇEVRƏ ORBİT HƏDƏFİ MƏHV EDİLDİ! +${totalPoints} XAL · +${gainedXP} XP${multTag}`);
-      } else if (outcome.type === 'drone') {
-        showToast(`DÜŞMƏN DRONU PARTLADILDI! +${totalPoints} XAL · +${gainedXP} XP${multTag}`);
-      } else if (outcome.type === 'radar') {
-        showToast(`RADAR MODULU MƏHV EDİLDİ! +${totalPoints} XAL · +${gainedXP} XP${multTag}`);
+      if (outcome.unlockedPrimaryShield) {
+        audio.playRankUp();
+        showToast('QALXAN SÖNDÜ! İNDİ ƏSAS HƏDƏFƏ ATƏŞ AÇIN!');
+      } else if (outcome.role === 'side') {
+        showToast(
+          outcome.mandatory
+            ? `QALXAN GÖTÜRÜCÜ MƏHV EDİLDİ! +${totalPoints} XAL · +${gainedXP} XP${multTag}`
+            : `SNAYPER BONUSU (YAN HƏDƏF)! +${totalPoints} XAL · +${gainedXP} XP${multTag}`
+        );
       } else {
-        showToast(`DƏQİQ BALLİSTİK PARTLAYIŞ! +${totalPoints} XAL · +${gainedXP} XP${multTag}`);
+        showToast(`HƏDƏF MƏHV EDİLDİ! +${totalPoints} XAL · +${gainedXP} XP${multTag}`);
       }
+
+      missionManager.updateProceduralHUD({
+        missionData: missionManager.currentMissionData,
+        progress: world.getProceduralProgress(),
+        activeTarget: world.getSelectedTarget(),
+      });
       arsenal.refreshUI();
       updateHUD();
     },
@@ -925,26 +988,20 @@ function fireShot() {
       resetLockOn();
       updateHUD();
 
-      const prog = world.getMissionProgress(missionManager.currentMission);
-      missionManager.updateHUDProgress(prog);
+      const procProg = world.getProceduralProgress();
+      missionManager.updateProceduralHUD({
+        missionData: missionManager.currentMissionData,
+        progress: procProg,
+        activeTarget: world.getSelectedTarget(),
+      });
 
-      if (prog.remaining === 0) {
-        if (missionManager.currentMission < 4) {
-          audio.playRankUp();
-          const nextM = missionManager.currentMission + 1;
-          suppressPauseMenu = true;
-          document.exitPointerLock();
-          missionManager.showBriefing(nextM);
-          return;
-        } else {
-          world.triggerBossDestruction();
-          audio.playExplosion(12);
-          audio.playRankUp();
-          suppressPauseMenu = true;
-          document.exitPointerLock();
-          missionManager.showBriefing(4, 'victory');
-          return;
-        }
+      if (procProg.missionComplete) {
+        audio.playRankUp();
+        const nextLevel = missionManager.currentMission + 1;
+        suppressPauseMenu = true;
+        if (document.pointerLockElement) document.exitPointerLock();
+        missionManager.showBriefing(nextLevel, null, _playerBasePos);
+        return;
       }
 
       if (ammo === 0 && !isReloading) {
@@ -1160,8 +1217,21 @@ window.addEventListener('mousedown', (e) => {
   }
 
   if (!controls.isLocked && !isGameplayActive()) return;
-  if (e.button === 0 && controls.isLocked) {
-    fireShot();
+  if (e.button === 0) {
+    if (controls.isLocked) {
+      fireShot();
+    } else if (e.target === renderer.domElement) {
+      // 3D Səhnədə kliklə Aktiv Hədəf seçimi (Raycaster Click)
+      const clickNdc = new THREE.Vector2(
+        (e.clientX / window.innerWidth) * 2 - 1,
+        -(e.clientY / window.innerHeight) * 2 + 1
+      );
+      raycaster.setFromCamera(clickNdc, camera);
+      const clickHits = raycaster.intersectObjects(world.shootableMeshes, false);
+      if (clickHits.length > 0 && clickHits[0].object.userData.targetRef?.alive) {
+        selectActiveTarget(clickHits[0].object.userData.targetRef);
+      }
+    }
   } else if (e.button === 2) {
     rightMouseDownAt = performance.now();
     if (isAiming && scopeToggleActive) {
@@ -1292,8 +1362,8 @@ function animate() {
   if (bossTimedOut) {
     audio.playWarningBuzzer();
     suppressPauseMenu = true;
-    document.exitPointerLock();
-    missionManager.showBriefing(4, 'timeout');
+    if (document.pointerLockElement) document.exitPointerLock();
+    missionManager.showBriefing(missionManager.currentMission, 'timeout', _playerBasePos);
   }
 
   if (fireCooldown > 0) {
@@ -1425,19 +1495,25 @@ function animate() {
     bulletSystem.update(deltaTime, camera);
     ballisticPanel.update(deltaTime);
 
-    // 8x / 15x Dürbün ilə hədəfə kilidlənmə zamanı 3D Düzbucaqlı Üçbucaq və Vahid Çevrə Radarı
-    const activeVizTarget = lockedTarget || candidateTarget;
+    // 3D Düzbucaqlı Üçbucaq (Dürbün kilidi VƏ YA Aktiv Seçilmiş Hədəf üçün dərhal çəkilir)
+    const activeVizTarget = lockedTarget || candidateTarget || world.getSelectedTarget();
     let activeOrbitPos = null;
-    if (scopeActive && activeVizTarget && activeVizTarget.alive) {
+    if (isPlayingActive && activeVizTarget && activeVizTarget.alive) {
       activeVizTarget.hitMesh.getWorldPosition(_vizTargetPos);
-      if (activeVizTarget.type === 'orbit' || activeVizTarget.type === 'bossGen') {
+      if (
+        activeVizTarget.type === 'orbit' ||
+        activeVizTarget.type === 'bossGen' ||
+        activeVizTarget.kind === 'orbit' ||
+        activeVizTarget.kind === 'drone' ||
+        activeVizTarget.mathSpec?.mode === 'radian'
+      ) {
         activeOrbitPos = _vizTargetPos;
       }
       trigVisualizer.update({
         camera,
         playerBasePos: _playerBasePos,
         targetWorldPos: _vizTargetPos,
-        lockProgress,
+        lockProgress: scopeActive ? lockProgress : 0.65,
         isLocked: Boolean(lockedTarget),
         elapsedTime: performance.now() * 0.001,
       });

@@ -39,6 +39,10 @@ export class World {
     this.aiRaycaster = new THREE.Raycaster();
     this._aiTargetPos = new THREE.Vector3();
     this._aiDir = new THREE.Vector3();
+    this.proceduralGroup = new THREE.Group();
+    this.proceduralTargets = [];
+    this.selectedTargetId = null;
+    this.scene.add(this.proceduralGroup);
 
     this._initMaterials();
     this._buildTerrain();
@@ -1396,10 +1400,240 @@ export class World {
   }
 
   getMissionProgress(missionNum) {
+    if (this.proceduralTargets.length > 0) {
+      const mandatoryList = this.proceduralTargets.filter((t) => t.mandatory);
+      const total = mandatoryList.length;
+      const remaining = mandatoryList.filter((t) => t.alive).length;
+      return { total, destroyed: total - remaining, remaining };
+    }
     const list = this.targets.filter((t) => t.missionId === missionNum);
     const total = list.length;
     const remaining = list.filter((t) => t.alive).length;
     return { total, destroyed: total - remaining, remaining };
+  }
+
+  clearProceduralMission() {
+    for (const pt of this.proceduralTargets) {
+      if (pt.alertLaser) {
+        this.scene.remove(pt.alertLaser);
+        pt.alertLaser.geometry.dispose();
+        pt.alertLaser.material.dispose();
+      }
+      const tIdx = this.targets.indexOf(pt);
+      if (tIdx !== -1) this.targets.splice(tIdx, 1);
+      this.robotMixers = this.robotMixers.filter((m) => m.target !== pt);
+    }
+
+    this.shootableMeshes = this.shootableMeshes.filter(
+      (mesh) => !this.proceduralTargets.includes(mesh.userData?.targetRef)
+    );
+
+    while (this.proceduralGroup.children.length > 0) {
+      this.proceduralGroup.remove(this.proceduralGroup.children[0]);
+    }
+    this.proceduralTargets = [];
+    this.selectedTargetId = null;
+  }
+
+  /**
+   * Sonsuz prosedural missiyanın əsas və yan düşmənlərini 3D səhnədə yaradır.
+   */
+  loadProceduralMission(missionData, playerBasePos = new THREE.Vector3(0, 0, 16)) {
+    this.clearProceduralMission();
+    this.activeMission = missionData.level;
+
+    // Köhnə statik hədəfləri gizlət
+    if (this.bossAirship) this.bossAirship.visible = false;
+    for (const t of this.targets) {
+      t.alive = false;
+      t.group.visible = false;
+      t.alertActive = false;
+      if (t.alertLaser) t.alertLaser.visible = false;
+    }
+
+    missionData.targets.forEach((spec, idx) => {
+      const group = new THREE.Group();
+      const tx = THREE.MathUtils.clamp(spec.worldPos.x, -108, 108);
+      const tz = THREE.MathUtils.clamp(spec.worldPos.z, -108, 108);
+      const terrainY = this.getTerrainHeight(tx, tz);
+      const ty = Math.max(terrainY + 1.4, (playerBasePos?.y || 0) + spec.worldPos.yOffset);
+
+      group.position.set(tx, ty, tz);
+
+      const isSide = spec.role === 'side';
+      const coreColor = isSide
+        ? spec.mandatory
+          ? 0xf59e0b
+          : 0x38bdf8
+        : spec.kind === 'boss'
+          ? 0xef4444
+          : 0x0ea5e9;
+
+      // Dayaq platforması / qüllə özülü (kənardakı düşmən havada asılı qalmasın deyə)
+      if (!isSide || spec.kind !== 'drone') {
+        const pillarH = Math.max(0.5, ty - terrainY);
+        const pillarMat = new THREE.MeshStandardMaterial({
+          color: 0x1e293b,
+          metalness: 0.72,
+          roughness: 0.38,
+        });
+        const pillar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.45, 0.75, pillarH, 10),
+          pillarMat
+        );
+        pillar.position.y = -pillarH / 2;
+        pillar.castShadow = true;
+        group.add(pillar);
+      }
+
+      const frameMat = new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        metalness: 0.82,
+        roughness: 0.25,
+      });
+      const coreMat = new THREE.MeshStandardMaterial({
+        color: coreColor,
+        emissive: coreColor,
+        emissiveIntensity: 1.5,
+        roughness: 0.2,
+      });
+
+      const baseRing = new THREE.Mesh(
+        new THREE.TorusGeometry(isSide ? 1.15 : 1.55, 0.08, 10, 28),
+        frameMat
+      );
+      baseRing.rotation.x = Math.PI / 2;
+
+      const core = new THREE.Mesh(
+        isSide ? new THREE.OctahedronGeometry(0.62, 0) : new THREE.SphereGeometry(0.95, 16, 16),
+        coreMat
+      );
+      core.position.y = isSide ? 0.55 : 0.75;
+      core.castShadow = true;
+
+      // Aktiv Seçim Halqası (Oyunçu 3D və ya Minimapdan seçdikdə parlayır)
+      const selMat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(0x38bdf8).multiplyScalar(2.4),
+        transparent: true,
+        opacity: 0.92,
+        toneMapped: false,
+      });
+      const selectionRing = new THREE.Mesh(
+        new THREE.TorusGeometry(isSide ? 1.65 : 2.15, 0.07, 10, 32),
+        selMat
+      );
+      selectionRing.rotation.x = Math.PI / 2;
+      selectionRing.position.y = 0.2;
+      selectionRing.visible = false;
+
+      group.add(baseRing, core, selectionRing);
+
+      // Məcburi yan düşmən varsa, əsas hədəfdə qoruyucu Enerji Qalxanı göstər
+      let shieldDome = null;
+      if (spec.shielded) {
+        const shieldMat = new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.28,
+          wireframe: true,
+          toneMapped: false,
+        });
+        shieldDome = new THREE.Mesh(new THREE.IcosahedronGeometry(2.45, 1), shieldMat);
+        shieldDome.position.y = 0.75;
+        group.add(shieldDome);
+      }
+
+      this.proceduralGroup.add(group);
+
+      const procTarget = {
+        id: spec.id,
+        type: 'procedural',
+        role: spec.role,
+        mandatory: spec.mandatory,
+        kind: spec.kind,
+        name: spec.name,
+        missionId: missionData.level,
+        group,
+        hitMesh: core,
+        selectionRing,
+        shieldDome,
+        shieldLocked: Boolean(spec.shielded),
+        basePos: group.position.clone(),
+        patrolAmp: spec.patrolAmp || 0,
+        phase: idx * 1.9,
+        mathSpec: spec.mathSpec,
+        alive: true,
+        respawnTimer: Infinity,
+      };
+
+      baseRing.userData.targetRef = procTarget;
+      core.userData.targetRef = procTarget;
+      core.userData.isHeadshot = true;
+      if (shieldDome) shieldDome.userData.targetRef = procTarget;
+
+      this.shootableMeshes.push(baseRing, core);
+      if (shieldDome) this.shootableMeshes.push(shieldDome);
+
+      this._attachRobotToTarget(
+        procTarget,
+        group,
+        { x: 0, y: 0.08, z: 0.55 },
+        isSide ? 0.52 : 0.65,
+        spec.patrolAmp > 0 ? 'Walking' : 'Idle'
+      );
+      this._attachThermalAndAlert(procTarget, group);
+      this.targets.push(procTarget);
+      this.proceduralTargets.push(procTarget);
+    });
+
+    // İlk aktiv hədəfi seç (məcburi yan düşmən varsa o, yoxsa əsas hədəf)
+    const firstTarget =
+      this.proceduralTargets.find((t) => t.role === 'side' && t.mandatory) ||
+      this.proceduralTargets.find((t) => t.role === 'primary') ||
+      this.proceduralTargets[0];
+    if (firstTarget) {
+      this.setSelectedTarget(firstTarget.id);
+    }
+
+    this.setThermalVision(this.thermalActive);
+  }
+
+  setSelectedTarget(targetId) {
+    this.selectedTargetId = targetId;
+    for (const pt of this.proceduralTargets) {
+      if (pt.selectionRing) {
+        pt.selectionRing.visible = pt.alive && pt.id === targetId;
+      }
+    }
+  }
+
+  getSelectedTarget() {
+    return (
+      this.proceduralTargets.find((t) => t.id === this.selectedTargetId && t.alive) ||
+      this.proceduralTargets.find((t) => t.alive && t.role === 'side' && t.mandatory) ||
+      this.proceduralTargets.find((t) => t.alive) ||
+      null
+    );
+  }
+
+  getProceduralProgress() {
+    const sides = this.proceduralTargets.filter((t) => t.role === 'side');
+    const primaries = this.proceduralTargets.filter((t) => t.role === 'primary');
+    const mandatorySidesAlive = sides.filter((t) => t.mandatory && t.alive).length;
+    const mandatorySidesTotal = sides.filter((t) => t.mandatory).length;
+    const killedSide = sides.filter((t) => !t.alive).length;
+    const killedPrimary = primaries.filter((t) => !t.alive).length;
+    const remainingMandatory = this.proceduralTargets.filter((t) => t.mandatory && t.alive).length;
+    return {
+      totalSide: sides.length,
+      killedSide,
+      mandatorySidesTotal,
+      mandatorySidesAlive,
+      totalPrimary: primaries.length,
+      killedPrimary,
+      remainingMandatory,
+      missionComplete: primaries.length > 0 && killedPrimary === primaries.length,
+    };
   }
 
   triggerBossDestruction() {
@@ -1417,11 +1651,59 @@ export class World {
   hitTarget(targetObj, hitPoint, isBullseye = false) {
     if (!targetObj.alive) return { hit: false, exploded: false };
 
+    if (targetObj.shieldLocked) {
+      const center = targetObj.hitMesh.getWorldPosition(new THREE.Vector3());
+      this.spawnImpactSparks(center, 0x38bdf8, 16);
+      return { hit: false, blockedByShield: true, type: targetObj.type };
+    }
+
     targetObj.alive = false;
     targetObj.group.visible = false;
     targetObj.alertActive = false;
     if (targetObj.alertLaser) targetObj.alertLaser.visible = false;
     if (targetObj.thermalMesh) targetObj.thermalMesh.visible = false;
+
+    if (targetObj.type === 'procedural') {
+      targetObj.respawnTimer = Infinity;
+      const center = targetObj.hitMesh.getWorldPosition(new THREE.Vector3());
+      this.spawnExplosion(center, targetObj.role === 'primary' ? 2.1 : 1.5);
+
+      let unlockedPrimaryShield = false;
+      if (targetObj.role === 'side' && targetObj.mandatory) {
+        const remainingMand = this.proceduralTargets.filter(
+          (t) => t.role === 'side' && t.mandatory && t.alive
+        ).length;
+        if (remainingMand === 0) {
+          for (const pt of this.proceduralTargets) {
+            if (pt.role === 'primary' && pt.shieldLocked) {
+              pt.shieldLocked = false;
+              if (pt.shieldDome) pt.shieldDome.visible = false;
+              this.spawnImpactSparks(pt.group.position, 0x38bdf8, 22);
+              unlockedPrimaryShield = true;
+            }
+          }
+        }
+      }
+
+      const nextAlive =
+        this.proceduralTargets.find((t) => t.alive && t.role === 'side' && t.mandatory) ||
+        this.proceduralTargets.find((t) => t.alive && t.role === 'primary') ||
+        this.proceduralTargets.find((t) => t.alive);
+      if (nextAlive) {
+        this.setSelectedTarget(nextAlive.id);
+      }
+
+      return {
+        hit: true,
+        exploded: true,
+        type: 'procedural',
+        role: targetObj.role,
+        mandatory: targetObj.mandatory,
+        unlockedPrimaryShield,
+        points: targetObj.role === 'primary' ? 350 : 200,
+        center,
+      };
+    }
 
     if (targetObj.type === 'bossGen') {
       targetObj.respawnTimer = Infinity;
@@ -1569,7 +1851,19 @@ export class World {
         continue;
       }
 
-      if (t.type === 'towerRadar' && t.dishPivot) {
+      if (t.type === 'procedural') {
+        if (t.patrolAmp > 0) {
+          t.group.position.x = t.basePos.x + Math.sin(elapsedTime * 1.1 + t.phase) * t.patrolAmp;
+        }
+        if (t.selectionRing && t.selectionRing.visible) {
+          const s = 1 + Math.sin(elapsedTime * 5) * 0.08;
+          t.selectionRing.scale.set(s, s, 1);
+        }
+        if (t.shieldDome && t.shieldLocked) {
+          t.shieldDome.rotation.y += delta * 1.4;
+          t.shieldDome.rotation.x += delta * 0.7;
+        }
+      } else if (t.type === 'towerRadar' && t.dishPivot) {
         t.dishPivot.rotation.y += delta * 0.9;
       } else if (t.type === 'bossGen' && t.ring) {
         t.ring.rotation.x += delta * 2.2;

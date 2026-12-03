@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 
 /**
- * PUBG Tərzi Dairəvi Taktiki Mini-Xəritə (Radar):
+ * PUBG Tərzi Dairəvi Taktiki Mini-Xəritə (Radar) + Kliklə Hədəf Seçimi:
  * - Oyunçunun baxış istiqamətinə (Yaw) görə fırlanır (yuxarı = irəli)
- * - Beton sığınacaqları, qüllələri və yük konteynerlərini göstərir
- * - Canlı düşmən hədəflərini, həyəcan siqnallı düşmənləri və külək vektorunu əks etdirir
+ * - Əsas hədəf (Qırmızı/Mavi qalxanlı), Məcburi Yan Düşmənlər (Narıncı romb), Bonus Düşmənlər (Mavi romb)
+ * - Minimap üzərində düşmən işarəsinə klikləyərək onu "Aktiv Hədəf" seçmək mümkündür
  */
 export class MiniMap {
   constructor(canvasId = 'minimap-canvas') {
@@ -12,6 +12,37 @@ export class MiniMap {
     this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
     this.rangeMeters = 95;
     this._tmpPos = new THREE.Vector3();
+    this.blipMarkers = [];
+    this.onSelectTarget = null;
+
+    if (this.canvas) {
+      this.canvas.addEventListener('click', (e) => {
+        if (!this.onSelectTarget || this.blipMarkers.length === 0) return;
+        e.stopPropagation();
+        const rect = this.canvas.getBoundingClientRect();
+        const scaleX = this.canvas.width / Math.max(1, rect.width);
+        const scaleY = this.canvas.height / Math.max(1, rect.height);
+        const cx = (e.clientX - rect.left) * scaleX;
+        const cy = (e.clientY - rect.top) * scaleY;
+
+        let best = null;
+        let bestDist = 20;
+        for (const m of this.blipMarkers) {
+          const d = Math.hypot(m.x - cx, m.y - cy);
+          if (d < bestDist) {
+            bestDist = d;
+            best = m.target;
+          }
+        }
+        if (best) {
+          this.onSelectTarget(best);
+        }
+      });
+    }
+  }
+
+  setTargetClickHandler(fn) {
+    this.onSelectTarget = fn;
   }
 
   update({ playerPos, cameraYaw, world, missionNumber, windInfo, elapsedTime }) {
@@ -24,23 +55,21 @@ export class MiniMap {
     const radius = w * 0.46;
     const scale = radius / this.rangeMeters;
 
+    this.blipMarkers = [];
     ctx.clearRect(0, 0, w, h);
 
     ctx.save();
-    // Dairəvi radar maskası
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.clip();
 
-    // Tünd taktiki fon
     const bgGrad = ctx.createRadialGradient(cx, cy, 8, cx, cy, radius);
-    bgGrad.addColorStop(0, 'rgba(12, 26, 36, 0.9)');
-    bgGrad.addColorStop(1, 'rgba(6, 13, 19, 0.94)');
+    bgGrad.addColorStop(0, 'rgba(15, 23, 42, 0.92)');
+    bgGrad.addColorStop(1, 'rgba(2, 6, 23, 0.96)');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Məsafə dairələri (30m, 60m)
-    ctx.strokeStyle = 'rgba(0, 229, 255, 0.16)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.18)';
     ctx.lineWidth = 1;
     [0.35, 0.68].forEach((rRatio) => {
       ctx.beginPath();
@@ -48,7 +77,6 @@ export class MiniMap {
       ctx.stroke();
     });
 
-    // Kesişən radar oxları
     ctx.beginPath();
     ctx.moveTo(cx - radius, cy);
     ctx.lineTo(cx + radius, cy);
@@ -56,10 +84,9 @@ export class MiniMap {
     ctx.lineTo(cx, cy + radius);
     ctx.stroke();
 
-    // Baxış bucağı (FOV) konusu (həmişə yuxarı baxır)
     const fovGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, radius * 0.72);
-    fovGrad.addColorStop(0, 'rgba(0, 255, 136, 0.24)');
-    fovGrad.addColorStop(1, 'rgba(0, 255, 136, 0.0)');
+    fovGrad.addColorStop(0, 'rgba(16, 185, 129, 0.25)');
+    fovGrad.addColorStop(1, 'rgba(16, 185, 129, 0.0)');
     ctx.fillStyle = fovGrad;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
@@ -67,7 +94,6 @@ export class MiniMap {
     ctx.closePath();
     ctx.fill();
 
-    // Dünya koordinatını oyunçu kamerasının yerli (x = sağ, y = irəli) koordinatına çevir
     const cosY = Math.cos(cameraYaw);
     const sinY = Math.sin(cameraYaw);
     const toMap = (wx, wz) => {
@@ -81,7 +107,6 @@ export class MiniMap {
       };
     };
 
-    // Maneələr (Sığınacaqlar, qüllələr, konteynerlər)
     for (const obs of world.mapObstacles || []) {
       const p = toMap(obs.x, obs.z);
       if (Math.hypot(p.x - cx, p.y - cy) > radius + 14) continue;
@@ -91,14 +116,14 @@ export class MiniMap {
       const pw = Math.max(3, obs.w * scale);
       const pd = Math.max(3, obs.d * scale);
       if (obs.kind === 'bunker') {
-        ctx.fillStyle = 'rgba(116, 192, 252, 0.45)';
-        ctx.strokeStyle = 'rgba(165, 216, 255, 0.75)';
+        ctx.fillStyle = 'rgba(59, 130, 246, 0.42)';
+        ctx.strokeStyle = 'rgba(147, 197, 253, 0.75)';
       } else if (obs.kind === 'tower') {
-        ctx.fillStyle = 'rgba(255, 212, 59, 0.42)';
-        ctx.strokeStyle = 'rgba(255, 224, 102, 0.8)';
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.42)';
+        ctx.strokeStyle = 'rgba(253, 230, 138, 0.8)';
       } else {
-        ctx.fillStyle = 'rgba(173, 181, 189, 0.34)';
-        ctx.strokeStyle = 'rgba(206, 212, 218, 0.55)';
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.34)';
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.55)';
       }
       ctx.fillRect(-pw / 2, -pd / 2, pw, pd);
       ctx.lineWidth = 0.8;
@@ -106,41 +131,74 @@ export class MiniMap {
       ctx.restore();
     }
 
-    // Aktiv missiyanın düşmən nöqtələri (qırmızı bliplər)
-    for (const t of world.targets || []) {
+    const activeList =
+      world.proceduralTargets && world.proceduralTargets.length > 0
+        ? world.proceduralTargets
+        : world.targets || [];
+
+    for (const t of activeList) {
       if (!t.alive || t.missionId !== missionNumber) continue;
       t.hitMesh.getWorldPosition(this._tmpPos);
       const mp = toMap(this._tmpPos.x, this._tmpPos.z);
       const distFromCenter = Math.hypot(mp.x - cx, mp.y - cy);
       let drawX = mp.x;
       let drawY = mp.y;
-      const clipped = distFromCenter > radius - 6;
-      if (clipped) {
+      if (distFromCenter > radius - 8) {
         const ang = Math.atan2(mp.y - cy, mp.x - cx);
-        drawX = cx + Math.cos(ang) * (radius - 7);
-        drawY = cy + Math.sin(ang) * (radius - 7);
+        drawX = cx + Math.cos(ang) * (radius - 9);
+        drawY = cy + Math.sin(ang) * (radius - 9);
+      }
+
+      this.blipMarkers.push({ target: t, x: drawX, y: drawY });
+
+      if (t.id === world.selectedTargetId) {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(drawX, drawY, 8.5, 0, Math.PI * 2);
+        ctx.stroke();
       }
 
       if (t.alertActive) {
-        const pulse = 5 + Math.sin(elapsedTime * 14) * 2.5;
-        ctx.strokeStyle = 'rgba(255, 65, 65, 0.9)';
+        const pulse = 6 + Math.sin(elapsedTime * 14) * 2.5;
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.95)';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.arc(drawX, drawY, pulse, 0, Math.PI * 2);
         ctx.stroke();
       }
 
-      ctx.fillStyle = t.type === 'bossGen' ? '#ffd43b' : '#ff3b30';
-      ctx.beginPath();
-      ctx.arc(drawX, drawY, t.type === 'bossGen' ? 4.4 : 3.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 0.9;
-      ctx.stroke();
+      if (t.role === 'side') {
+        // Yan düşmənlər: Romb işarəsi
+        ctx.save();
+        ctx.translate(drawX, drawY);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = t.mandatory ? '#f59e0b' : '#38bdf8';
+        ctx.fillRect(-3.6, -3.6, 7.2, 7.2);
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(-3.6, -3.6, 7.2, 7.2);
+        ctx.restore();
+      } else {
+        // Əsas hədəf
+        if (t.shieldLocked) {
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(drawX, drawY, 6.2, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = t.kind === 'boss' ? '#f59e0b' : '#ef4444';
+        ctx.beginPath();
+        ctx.arc(drawX, drawY, 4.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
     }
 
-    // Oyunçu mərkəz oxu
-    ctx.fillStyle = '#00ff88';
+    ctx.fillStyle = '#10b981';
     ctx.beginPath();
     ctx.moveTo(cx, cy - 6.5);
     ctx.lineTo(cx + 4.5, cy + 4.5);
@@ -151,24 +209,21 @@ export class MiniMap {
 
     ctx.restore();
 
-    // Xarici parlaq halqa
-    ctx.strokeStyle = 'rgba(0, 229, 255, 0.55)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Şimal ('Ş') göstəricisi (dünya -Z istiqaməti)
     const northAngle = -Math.PI / 2 - cameraYaw;
     const nx = cx + Math.cos(northAngle) * (radius + 6);
     const ny = cy + Math.sin(northAngle) * (radius + 6);
-    ctx.fillStyle = '#ffd43b';
+    ctx.fillStyle = '#f59e0b';
     ctx.font = 'bold 10px Consolas, monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('Ş', nx, ny);
 
-    // Külək istiqaməti iynəsi (Missiya 2+)
     if (windInfo && windInfo.active) {
       const worldWindRad = THREE.MathUtils.degToRad(windInfo.angleObj.deg);
       const wx = Math.cos(worldWindRad);
@@ -178,7 +233,7 @@ export class MiniMap {
       const wAng = Math.atan2(-localForward, localRight);
       const ix = cx + Math.cos(wAng) * (radius - 2);
       const iy = cy + Math.sin(wAng) * (radius - 2);
-      ctx.fillStyle = '#38d9a9';
+      ctx.fillStyle = '#10b981';
       ctx.beginPath();
       ctx.arc(ix, iy, 3.2, 0, Math.PI * 2);
       ctx.fill();

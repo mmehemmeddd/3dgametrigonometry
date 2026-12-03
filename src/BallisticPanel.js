@@ -113,24 +113,25 @@ export class BallisticPanel {
       windInfo = null,
       laserRangefinder = false,
       trigMode = null,
+      mathSpec = null,
     }
   ) {
     const isNewTarget = !this.isOpen || this.currentTargetId !== targetId;
     this.isOpen = true;
     this.panelEl.classList.remove('hidden');
 
-    // Missiya 1 təlim hədəflərində təmiz 30/45/60° uyğunluğu göstər
-    let dispX = horizDist;
-    let dispY = absHeight;
-    let dispD = hypDist;
-    if (missionNumber === 1 && fixedAngleDeg) {
+    // Prosedural missiyadan gələn dəqiq triqonometriya ölçüləri varsa onlardan istifadə et
+    let dispX = mathSpec ? mathSpec.x : horizDist;
+    let dispY = mathSpec ? mathSpec.y : absHeight;
+    let dispD = mathSpec ? mathSpec.d : hypDist;
+    if (!mathSpec && missionNumber === 1 && fixedAngleDeg) {
       dispY = dispX * Math.tan(THREE.MathUtils.degToRad(fixedAngleDeg));
       dispD = Math.hypot(dispX, dispY);
     }
 
-    this.valXEl.textContent = `${dispX.toFixed(1)} m`;
-    this.valYEl.textContent = `${dispY.toFixed(1)} m`;
-    this.valDEl.textContent = `${dispD.toFixed(1)} m`;
+    this.valXEl.textContent = `${Number(dispX).toFixed(1)} m`;
+    this.valYEl.textContent = `${Number(dispY).toFixed(1)} m`;
+    this.valDEl.textContent = `${Number(dispD).toFixed(1)} m`;
 
     if (this.windRowEl) {
       if (windInfo && windInfo.active) {
@@ -165,21 +166,31 @@ export class BallisticPanel {
       this.solvedCorrectly = false;
       this.hasSelectedAnswer = false;
       this.selectedOption = null;
-      this.trueAngleDeg = fixedAngleDeg ?? angleDeg;
+      this.trueAngleDeg = mathSpec ? mathSpec.trueAngleDeg : (fixedAngleDeg ?? angleDeg);
       this.selectedAngleDeg = 0;
       this.onSelectAngle(0, false);
-      this._generateChallenge({
-        horizDist: dispX,
-        absHeight: dispY,
-        hypDist: dispD,
-        angleDeg: fixedAngleDeg ?? angleDeg,
-        targetType,
-        unitCircleInfo,
-        missionNumber,
-        fixedAngleDeg,
-        windInfo,
-        trigMode,
-      });
+
+      if (mathSpec) {
+        this.modeEl.textContent = mathSpec.unknownLabel || 'TRİQONOMETRİYA';
+        this.questionEl.innerHTML = mathSpec.questionHtml;
+        this.currentChallenge = { options: mathSpec.options };
+        this._renderOptions();
+        this.feedbackEl.className = 'bp-feedback';
+        this.feedbackEl.innerHTML = 'Seçim üçün <b>[1–4]</b> sıxın və ya <b>[Tab]</b> ilə klikləyin';
+      } else {
+        this._generateChallenge({
+          horizDist: dispX,
+          absHeight: dispY,
+          hypDist: dispD,
+          angleDeg: fixedAngleDeg ?? angleDeg,
+          targetType,
+          unitCircleInfo,
+          missionNumber,
+          fixedAngleDeg,
+          windInfo,
+          trigMode,
+        });
+      }
     }
   }
 
@@ -433,7 +444,8 @@ export class BallisticPanel {
       this.onSelectAngle(opt.angleDeg, false);
       this.audio.playDryFire();
       this.feedbackEl.className = 'bp-feedback err';
-      this.feedbackEl.textContent = `YANLIŞ (${opt.angleDeg}°) — Yenidən seçin və ya sınayın!`;
+      this.feedbackEl.textContent =
+        opt.reasonHint || `YANLIŞ (${opt.angleDeg}°) — Düsturu yoxlayıb yenidən sınayın!`;
     }
     return true;
   }
