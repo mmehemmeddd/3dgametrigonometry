@@ -59,7 +59,7 @@ scene.add(camera);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -152,18 +152,18 @@ function updateDynamicSun(elapsedTime) {
 
   // Üfüqdə qızılı-mavi atmosferik duman və səma keçidi
   skyDomeMat.uniforms.uTopColor.value.setRGB(
-    0.16 + warmth * 0.06,
-    0.38 + warmth * 0.14,
-    0.64 + warmth * 0.16
+    0.11 + warmth * 0.05,
+    0.31 + warmth * 0.14,
+    0.58 + warmth * 0.18
   );
   skyDomeMat.uniforms.uHorizonColor.value.setRGB(
-    0.86 - warmth * 0.1,
-    0.72 + warmth * 0.06,
-    0.58 + warmth * 0.18
+    0.96 - warmth * 0.08,
+    0.66 + warmth * 0.08,
+    0.34 + warmth * 0.18
   );
   fogColor.copy(skyDomeMat.uniforms.uHorizonColor.value).lerp(
     skyDomeMat.uniforms.uTopColor.value,
-    0.34
+    0.42
   );
   scene.fog.color.copy(fogColor);
 }
@@ -1110,6 +1110,8 @@ function animate() {
     } else if (ballisticCursorMode) {
       scopeOverlay.classList.toggle('hidden', !scopeActive);
       crosshair.classList.toggle('hidden', scopeActive);
+    } else if (!hud.classList.contains('hidden')) {
+      updateRangefinder();
     }
 
     const targetFov = THREE.MathUtils.lerp(NORMAL_FOV, SCOPE_FOV, adsFactor);

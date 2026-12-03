@@ -54,16 +54,17 @@ export class PostProcessingManager {
 
     const width = window.innerWidth;
     const height = window.innerHeight;
+    const pr = Math.min(window.devicePixelRatio, 1.5);
 
     this.composer = new EffectComposer(renderer);
-    this.composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.composer.setPixelRatio(pr);
     this.composer.setSize(width, height);
 
     this.renderPass = new RenderPass(scene, camera);
     this.composer.addPass(this.renderPass);
 
     this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(width, height),
+      new THREE.Vector2(Math.max(1, Math.floor(width * 0.5)), Math.max(1, Math.floor(height * 0.5))),
       0.6,  // strength
       0.4,  // radius
       0.85  // threshold
@@ -85,9 +86,12 @@ export class PostProcessingManager {
   }
 
   resize(width, height) {
-    this.composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.composer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.composer.setSize(width, height);
-    this.bloomPass.resolution.set(width, height);
+    this.bloomPass.resolution.set(
+      Math.max(1, Math.floor(width * 0.5)),
+      Math.max(1, Math.floor(height * 0.5))
+    );
   }
 
   render(deltaTime) {
