@@ -486,11 +486,11 @@ function computeTacticalPreset(mode, playerBasePos, targetObj) {
     camPresetTargetPolar = 0.22; // Yuxarıdan ~78° eniş bucağı
     camPresetTargetDist = THREE.MathUtils.clamp(Math.max(24, fitDist * 1.25), 20, 96);
   } else {
-    // 1: Standart Taktiki Perspektiv (üçbucağı və hədəfi yan-diaqonal bucaqdan aydın göstərir)
-    camPresetTargetPivot.set(ax + dx * 0.45, ay + dy * 0.42, az + dz * 0.45);
-    camPresetTargetAzimuth = targetAzm + Math.PI + 0.96; // Xəttin içinə girməyən aydın 3/4 diaqonal bucaq
-    camPresetTargetPolar = 1.16; // Rahat ~24° yuxarıdan baxış bucağı
-    camPresetTargetDist = THREE.MathUtils.clamp(Math.max(20, fitDist * 1.15), 18, 90);
+    // 1: Standart Taktiki Perspektiv (Soldier.glb arxa-sağından üçbucağı və hədəfi aydın göstərir)
+    camPresetTargetPivot.set(ax + dx * 0.36, ay + dy * 0.34, az + dz * 0.36);
+    camPresetTargetAzimuth = targetAzm + Math.PI + 0.62;
+    camPresetTargetPolar = 1.18;
+    camPresetTargetDist = THREE.MathUtils.clamp(Math.max(16, fitDist * 0.92), 16, 46);
   }
   void pPos;
 }
@@ -1205,9 +1205,6 @@ function fireShot() {
   if (!scopeActive && !ballisticPanel.hasSelectedAnswer) {
     if (hits.length > 0) {
       world.spawnImpactSparks(hits[0].point, 0x9aa5b1, 8);
-    }
-    if (world.triggerEnemyAlert(_playerBasePos)) {
-      audio.playEnemyLockBeep();
     }
     showToast('CAVAB DAXİL EDİN VƏ VUR BASIN');
     world.spawnTracer(muzzlePos, endPoint);
@@ -2071,13 +2068,7 @@ function animate() {
       worldElapsedTime,
       _playerBasePos,
       playingNow || ballisticCursorMode ? playerCapsule.end : null,
-      () => {
-        arsenal.applyCounterDamage(25);
-        camShakeTimer = 0.4;
-        camShakeAmp = 0.24;
-        postFX.triggerAberration(0.014);
-        showToast('DÜŞMƏN ƏKS-ATƏŞİ! -25 HP');
-      }
+      null
     );
 
     if (aiAlertBanner) {

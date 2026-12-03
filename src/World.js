@@ -1068,14 +1068,14 @@ export class World {
   /**
    * Düşmən və hədəf 3D obyektlərinin üzərinə yavaşca fırlanan hədəf halqaları və PointLight əlavə edir.
    */
-  _attachTargetHighlight(targetObj, parentGroup, colorHex = 0xff2a6d, ringRadius = 1.65, lightIntensity = 2.4) {
+  _attachTargetHighlight(targetObj, parentGroup, colorHex = 0xff2a6d, ringRadius = 1.65, lightIntensity = 1.4) {
     const ringRig = new THREE.Group();
     ringRig.position.y = 0.72;
 
     const outerMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(colorHex).multiplyScalar(1.35),
+      color: new THREE.Color(colorHex),
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.72,
       toneMapped: false,
     });
     const outerRing = new THREE.Mesh(
@@ -1085,9 +1085,9 @@ export class World {
     outerRing.rotation.x = Math.PI / 2 - 0.22;
 
     const innerMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0x00f5d4).multiplyScalar(1.25),
+      color: new THREE.Color(0x00f5d4),
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.58,
       toneMapped: false,
     });
     const innerRing = new THREE.Mesh(
@@ -1456,6 +1456,7 @@ export class World {
    * Səhv atəşdən sonra səsə reaksiya verən ən yaxın düşməni həyəcanlandırır (4s əks-hücum).
    */
   triggerEnemyAlert(playerPos) {
+    if (this.proceduralTargets.length > 0) return false;
     const candidates = this.targets.filter(
       (t) => t.alive && t.missionId === this.activeMission && t.alertLaser
     );
@@ -1952,12 +1953,12 @@ export class World {
     this.tracers.push({ mesh: coreMesh, life: 0.42, maxLife: 0.42 });
 
     // 2. Xarici #FF2A6D plazma halo şüası
-    const auraGeo = new THREE.CylinderGeometry(0.052, 0.052, dist, 8, 1, true);
+    const auraGeo = new THREE.CylinderGeometry(0.038, 0.038, dist, 8, 1, true);
     auraGeo.rotateX(Math.PI / 2);
     const auraMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0xff2a6d).multiplyScalar(1.65),
+      color: new THREE.Color(0xff2a6d).multiplyScalar(1.25),
       transparent: true,
-      opacity: 0.32,
+      opacity: 0.24,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       toneMapped: false,
@@ -1970,9 +1971,9 @@ export class World {
     this.tracers.push({ mesh: auraMesh, life: 0.55, maxLife: 0.55 });
 
     // 3. Düşməndən oyunçuya doğru sürətlə uçan #FF2A6D plazma kürəsi
-    const boltGeo = new THREE.SphereGeometry(0.16, 10, 10);
+    const boltGeo = new THREE.SphereGeometry(0.11, 10, 10);
     const boltMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0xff2a6d).multiplyScalar(3.0),
+      color: new THREE.Color(0xff2a6d).multiplyScalar(1.8),
       transparent: true,
       opacity: 1,
       toneMapped: false,
@@ -2134,7 +2135,7 @@ export class World {
       }
       if (t.targetLight && t.targetLight.visible) {
         t.targetLight.intensity =
-          (t.targetLightBaseIntensity || 4.5) * (0.9 + 0.18 * Math.sin(elapsedTime * 3.2 + (t.phase || 0)));
+          (t.targetLightBaseIntensity || 1.4) * (0.9 + 0.18 * Math.sin(elapsedTime * 3.2 + (t.phase || 0)));
       }
 
       if (t.type === 'procedural') {

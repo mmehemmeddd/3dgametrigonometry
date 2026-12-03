@@ -65,9 +65,9 @@ export class PostProcessingManager {
 
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(Math.max(1, Math.floor(width * 0.5)), Math.max(1, Math.floor(height * 0.5))),
-      0.26, // incə, gözü yormayan parıltı
-      0.32, // radius
-      0.92  // threshold
+      0.20, // incə, gözü yormayan parıltı
+      0.24, // radius
+      1.45  // yalnız güclü partlayış/qığılcım parlasın, üçbucaq xətləri və halqalar yox
     );
     this.composer.addPass(this.bloomPass);
 

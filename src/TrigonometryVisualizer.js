@@ -37,8 +37,8 @@ export class TrigonometryVisualizer {
       angleArc: 0xffb703,   // Bucaq qövsü (#FFB703)
     };
 
-    this._sharedUnitCylGeo = new THREE.CylinderGeometry(0.022, 0.022, 1, 10);
-    this._sharedAuraCylGeo = new THREE.CylinderGeometry(0.044, 0.044, 1, 10, 1, true);
+    this._sharedUnitCylGeo = new THREE.CylinderGeometry(0.016, 0.016, 1, 10);
+    this._sharedAuraCylGeo = new THREE.CylinderGeometry(0.032, 0.032, 1, 10, 1, true);
 
     this._createGlowSides();
     this._createRightAngleMarker();
@@ -51,25 +51,25 @@ export class TrigonometryVisualizer {
     const coreMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(color),
       emissive: new THREE.Color(color),
-      emissiveIntensity: 1.35,
-      roughness: 0.15,
+      emissiveIntensity: 0.92,
+      roughness: 0.2,
       metalness: 0.1,
       transparent: true,
-      opacity: 0.96,
-      depthTest: false,
+      opacity: 0.94,
+      depthTest: true,
       toneMapped: false,
     });
     const core = new THREE.Mesh(this._sharedUnitCylGeo, coreMat);
-    core.renderOrder = 991;
+    core.renderOrder = 5;
     core.frustumCulled = false;
 
     const auraMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(color).multiplyScalar(1.25),
+      color: new THREE.Color(color),
       transparent: true,
-      opacity: 0.18,
+      opacity: 0.12,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      depthTest: false,
+      depthTest: true,
       toneMapped: false,
       side: THREE.DoubleSide,
     });
@@ -255,6 +255,7 @@ export class TrigonometryVisualizer {
 
     // A: Oyunçunun əsas mövqeyi, C: Hədəfin 3D mövqeyi, B: Düz bucaq təpəsi (T_x, A_y, T_z)
     this._vA.copy(playerBasePos);
+    this._vA.y += 0.15;
     this._vC.copy(targetWorldPos);
     this._vB.set(this._vC.x, this._vA.y, this._vC.z);
 

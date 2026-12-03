@@ -260,7 +260,7 @@ export class BulletSystem {
       targetWorldPos.z - startPos.z
     );
     const horizDist = Math.max(6, horizVec.length());
-    const horizDir = horizVec.clone().normalize();
+    const horizDir = horizVec.lengthSq() > 1e-6 ? horizVec.clone().normalize() : new THREE.Vector3(0, 0, -1);
 
     const missOffsetY = overshoot
       ? Math.min(9.5, 3.2 + angleDiff * 0.16)
@@ -380,8 +380,12 @@ export class BulletSystem {
       }
 
       if (mb.followCam && this.missCam.active && this.missCam.phase === 'flying') {
-        this._tmpDir.subVectors(mb.endPos, mb.root.position).normalize();
-        this._tmpRight.crossVectors(this._tmpDir, this._tmpUp).normalize();
+        this._tmpDir.subVectors(mb.endPos, mb.root.position);
+        if (this._tmpDir.lengthSq() > 1e-6) this._tmpDir.normalize();
+        else this._tmpDir.set(0, 0, -1);
+        this._tmpRight.crossVectors(this._tmpDir, this._tmpUp);
+        if (this._tmpRight.lengthSq() > 1e-6) this._tmpRight.normalize();
+        else this._tmpRight.set(1, 0, 0);
         this._tmpDesiredCam
           .copy(mb.root.position)
           .addScaledVector(this._tmpDir, -2.6)
@@ -482,8 +486,12 @@ export class BulletSystem {
       }
 
       // Kameranı güllənin arxa-sağ-üst tərəfinə yerləşdir
-      this._tmpDir.subVectors(bc.targetPos, this._tmpNext).normalize();
-      this._tmpRight.crossVectors(this._tmpDir, this._tmpUp).normalize();
+      this._tmpDir.subVectors(bc.targetPos, this._tmpNext);
+      if (this._tmpDir.lengthSq() > 1e-6) this._tmpDir.normalize();
+      else this._tmpDir.subVectors(bc.targetPos, bc.startPos).normalize();
+      this._tmpRight.crossVectors(this._tmpDir, this._tmpUp);
+      if (this._tmpRight.lengthSq() > 1e-6) this._tmpRight.normalize();
+      else this._tmpRight.set(1, 0, 0);
 
       this._tmpDesiredCam
         .copy(this._tmpNext)
