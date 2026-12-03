@@ -176,6 +176,57 @@
 
         <div id="toast-feed"></div>
 
+        <!-- Ballistik Hesablama Paneli (Dürbünlə Kilidləndikdə Sağda Açılır) -->
+        <aside id="ballistic-panel" class="hidden" aria-label="Ballistik Hesablama Paneli">
+          <div class="bp-header">
+            <span class="bp-title">BALLİSTİK HESABLAMA PANELİ</span>
+            <span id="bp-mode" class="bp-tag">TRİQONOMETRİYA</span>
+          </div>
+
+          <div class="bp-metrics">
+            <div class="bp-metric green">
+              <span class="bp-m-label">ÜFÜQİ (x)</span>
+              <span id="bp-val-x" class="bp-m-val">-- m</span>
+            </div>
+            <div class="bp-metric blue">
+              <span class="bp-m-label">HÜNDÜRLÜK (y)</span>
+              <span id="bp-val-y" class="bp-m-val">-- m</span>
+            </div>
+            <div class="bp-metric red">
+              <span class="bp-m-label">HİPOTENUZ (d)</span>
+              <span id="bp-val-d" class="bp-m-val">-- m</span>
+            </div>
+          </div>
+
+          <div id="bp-question" class="bp-question">
+            Düzgün yüksəliş bucağını (θ) seçin:
+          </div>
+
+          <div id="bp-options" class="bp-options"></div>
+
+          <div id="bp-feedback" class="bp-feedback">
+            Seçim üçün <b>[1–4]</b> sıxın və ya <b>[Tab]</b> ilə klikləyin
+          </div>
+
+          <div class="bp-barrel-wrap">
+            <div class="bp-barrel-head">
+              <span>3D LÜLƏ TƏNZİMLƏNMƏSİ</span>
+              <span id="bp-barrel-angle" class="bp-barrel-deg">0.0°</span>
+            </div>
+            <div id="barrel-preview-box" class="bp-barrel-box">
+              <!-- Protraktor dərəcə xətləri (WebGL 3D snayper modelinin üzərində) -->
+              <svg class="bp-protractor" viewBox="0 0 280 110" aria-hidden="true">
+                <path d="M 54 92 A 76 76 0 0 0 130 16" fill="none" stroke="rgba(160,255,210,0.22)" stroke-width="1.2" stroke-dasharray="3 4" />
+                <line x1="54" y1="92" x2="255" y2="92" stroke="rgba(0,255,136,0.35)" stroke-width="1" />
+                <text x="242" y="88" fill="rgba(0,255,136,0.75)" font-size="9" font-family="Consolas">0°</text>
+                <text x="122" y="45" fill="rgba(255,212,59,0.75)" font-size="9" font-family="Consolas">30°</text>
+                <text x="108" y="29" fill="rgba(255,212,59,0.75)" font-size="9" font-family="Consolas">45°</text>
+                <text x="86" y="18" fill="rgba(255,212,59,0.75)" font-size="9" font-family="Consolas">60°</text>
+              </svg>
+            </div>
+          </div>
+        </aside>
+
         <div class="hud-bottom-right">
           <div class="ammo-panel">
             <div class="ammo-title">SNAYPER M-24 · 7.62mm</div>
@@ -195,6 +246,7 @@
             <span><b>Space</b> Tullanma</span>
             <span><b>Sol Klik</b> Atəş</span>
             <span><b>Sağ Klik / E</b> 8x Dürbün</span>
+            <span><b>1–4</b> Ballistik Cavab</span>
             <span><b>R</b> Daraq</span>
           </div>
         </div>

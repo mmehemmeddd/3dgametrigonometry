@@ -1,0 +1,283 @@
+import * as THREE from 'three';
+import { SniperRifle } from './SniperRifle.js';
+
+/**
+ * Dürbünlə hədəfə kilidlənərkən sağ tərəfdə açılan Ballistik Hesablama Paneli.
+ * - Verilmiş katetlərə/hipotenuza əsasən yüksəliş bucağı (θ) və ya
+ *   triqonometrik nisbət (sin θ, cos θ, tan θ) sualları yaradır.
+ * - Seçilən cavaba uyğun olaraq həm oyunçunun 3D tüfənginin, həm də
+ *   paneldəki 3D yan görünüş snayper modelinin lüləsini həmin bucağa tənzimləyir.
+ */
+export class BallisticPanel {
+  constructor(audio, onSelectAngle) {
+    this.audio = audio;
+    this.onSelectAngle = onSelectAngle;
+
+    this.panelEl = document.getElementById('ballistic-panel');
+    this.modeEl = document.getElementById('bp-mode');
+    this.valXEl = document.getElementById('bp-val-x');
+    this.valYEl = document.getElementById('bp-val-y');
+    this.valDEl = document.getElementById('bp-val-d');
+    this.questionEl = document.getElementById('bp-question');
+    this.optionsEl = document.getElementById('bp-options');
+    this.feedbackEl = document.getElementById('bp-feedback');
+    this.barrelAngleEl = document.getElementById('bp-barrel-angle');
+    this.previewBoxEl = document.getElementById('barrel-preview-box');
+
+    this.isOpen = false;
+    this.currentTargetId = null;
+    this.currentChallenge = null;
+    this.solvedCorrectly = false;
+    this.questionCounter = 0;
+
+    this.selectedAngleDeg = 0;
+    this.visualAngleDeg = 0;
+
+    this._init3DBarrelPreview();
+  }
+
+  _init3DBarrelPreview() {
+    const canvas = document.createElement('canvas');
+    canvas.className = 'bp-barrel-canvas';
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    canvas.style.display = 'block';
+    this.previewBoxEl.prepend(canvas);
+
+    this.previewRenderer = new THREE.WebGLRenderer({
+      canvas,
+      alpha: true,
+      antialias: true,
+    });
+    this.previewRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.previewRenderer.setSize(288, 112, false);
+
+    this.previewScene = new THREE.Scene();
+    this.previewCamera = new THREE.PerspectiveCamera(34, 288 / 112, 0.1, 20);
+    this.previewCamera.position.set(0.08, 0.15, 1.85);
+    this.previewCamera.lookAt(0.08, 0.06, 0);
+
+    const hemi = new THREE.HemisphereLight(0xdff1ff, 0x2b3038, 1.2);
+    const dir = new THREE.DirectionalLight(0xfff4dd, 2.2);
+    dir.position.set(2, 3, 2.5);
+    this.previewScene.add(hemi, dir);
+
+    // Yan görünüş üçün 3D Snayper modeli
+    this.previewPivot = new THREE.Group();
+    this.previewPivot.position.set(-0.36, -0.14, 0);
+
+    this.previewRifle = new SniperRifle();
+    // Lülə sağa baxacaq şəkildə çevir (+X istiqamətinə)
+    this.previewRifle.rifleGroup.position.set(0.28, 0, 0);
+    this.previewRifle.rifleGroup.rotation.set(0, -Math.PI / 2, 0);
+    this.previewPivot.add(this.previewRifle.rifleGroup);
+
+    // Lülə ucundan çıxan lazer istiqamət şüası
+    const laserGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0.28, 0.02, 0),
+      new THREE.Vector3(1.55, 0.02, 0),
+    ]);
+    const laserMat = new THREE.LineBasicMaterial({
+      color: 0x00ff88,
+      transparent: true,
+      opacity: 0.9,
+    });
+    this.previewLaser = new THREE.Line(laserGeo, laserMat);
+    this.previewPivot.add(this.previewLaser);
+
+    this.previewScene.add(this.previewPivot);
+  }
+
+  /**
+   * Kilidlənmiş hədəfin üçbucaq ölçülərinə görə paneli açır və sual yaradır.
+   */
+  openForTarget(targetId, { horizDist, absHeight, hypDist, angleDeg }) {
+    const isNewTarget = !this.isOpen || this.currentTargetId !== targetId;
+    this.isOpen = true;
+    this.panelEl.classList.remove('hidden');
+
+    this.valXEl.textContent = `${horizDist.toFixed(1)} m`;
+    this.valYEl.textContent = `${absHeight.toFixed(1)} m`;
+    this.valDEl.textContent = `${hypDist.toFixed(1)} m`;
+
+    if (isNewTarget) {
+      this.currentTargetId = targetId;
+      this.solvedCorrectly = false;
+      this.selectedAngleDeg = 0;
+      this.onSelectAngle(0);
+      this._generateChallenge({ horizDist, absHeight, hypDist, angleDeg });
+    }
+  }
+
+  close() {
+    if (!this.isOpen) return;
+    this.isOpen = false;
+    this.currentTargetId = null;
+    this.currentChallenge = null;
+    this.panelEl.classList.add('hidden');
+  }
+
+  _generateChallenge({ horizDist, absHeight, hypDist, angleDeg }) {
+    this.questionCounter += 1;
+    const useRatioMode = this.questionCounter % 2 === 0;
+    const trueDeg = Math.round(angleDeg);
+    const absDeg = Math.max(1, Math.round(Math.abs(angleDeg)));
+
+    let options = [];
+
+    if (!useRatioMode) {
+      // Sual Tipi 1: Yüksəliş bucağı (θ) seçimi
+      this.modeEl.textContent = 'YÜKSƏLİŞ BUCAĞI (θ)';
+      this.questionEl.innerHTML =
+        `Katetlər <b>x = ${horizDist.toFixed(1)} m</b>, <b>y = ${absHeight.toFixed(1)} m</b> verilmişdir. ` +
+        `Hədəfi vurmaq üçün düzgün <b>θ</b> bucağını seçin:`;
+
+      const pool = [5, 12, 18, 25, 30, 38, 45, 53, 60];
+      const distractors = [];
+      for (const cand of pool) {
+        if (Math.abs(cand - absDeg) >= 6 && distractors.length < 3) {
+          distractors.push(cand);
+        }
+      }
+      // Hər ehtimala qarşı 3 fərqli yanıldıcı bucaq təminatı
+      let fallback = 15;
+      while (distractors.length < 3) {
+        if (Math.abs(fallback - absDeg) >= 5 && !distractors.includes(fallback)) {
+          distractors.push(fallback);
+        }
+        fallback += 12;
+      }
+
+      const sign = angleDeg < 0 ? -1 : 1;
+      options = [
+        {
+          label: `θ = ${trueDeg}°`,
+          angleDeg: trueDeg,
+          isCorrect: true,
+        },
+        ...distractors.map((d) => ({
+          label: `θ = ${sign * d}°`,
+          angleDeg: sign * d,
+          isCorrect: false,
+        })),
+      ];
+      options.sort((a, b) => a.angleDeg - b.angleDeg);
+    } else {
+      // Sual Tipi 2: Triqonometrik nisbət (sin θ, cos θ, tan θ) seçimi
+      this.modeEl.textContent = 'TRİQONOMETRİK NİSBƏT';
+      const variant = this.questionCounter % 3;
+      const sinVal = (absHeight / Math.max(0.1, hypDist)).toFixed(2);
+      const cosVal = (horizDist / Math.max(0.1, hypDist)).toFixed(2);
+      const tanVal = (absHeight / Math.max(0.1, horizDist)).toFixed(2);
+
+      if (variant === 0) {
+        this.questionEl.innerHTML =
+          `Hündürlük <b>y = ${absHeight.toFixed(1)} m</b> və Hipotenuz <b>d = ${hypDist.toFixed(1)} m</b> üçün ` +
+          `<b>sin θ</b> nisbəti hansıdır?`;
+        options = [
+          { label: `sin θ = y/d (${sinVal})`, angleDeg: trueDeg, isCorrect: true },
+          { label: `cos θ = y/d (${sinVal})`, angleDeg: 30, isCorrect: false },
+          { label: `tan θ = x/y`, angleDeg: 45, isCorrect: false },
+          { label: `sin θ = x/d (${cosVal})`, angleDeg: 60, isCorrect: false },
+        ];
+      } else if (variant === 1) {
+        this.questionEl.innerHTML =
+          `Üfüqi <b>x = ${horizDist.toFixed(1)} m</b> və Hipotenuz <b>d = ${hypDist.toFixed(1)} m</b> üçün ` +
+          `<b>cos θ</b> nisbəti hansıdır?`;
+        options = [
+          { label: `cos θ = x/d (${cosVal})`, angleDeg: trueDeg, isCorrect: true },
+          { label: `sin θ = x/d (${cosVal})`, angleDeg: 45, isCorrect: false },
+          { label: `tan θ = d/x`, angleDeg: 30, isCorrect: false },
+          { label: `cos θ = y/d (${sinVal})`, angleDeg: 60, isCorrect: false },
+        ];
+      } else {
+        this.questionEl.innerHTML =
+          `Hündürlük <b>y = ${absHeight.toFixed(1)} m</b> və Üfüqi <b>x = ${horizDist.toFixed(1)} m</b> üçün ` +
+          `<b>tan θ</b> nisbəti hansıdır?`;
+        options = [
+          { label: `tan θ = y/x (${tanVal})`, angleDeg: trueDeg, isCorrect: true },
+          { label: `tan θ = x/y`, angleDeg: 60, isCorrect: false },
+          { label: `sin θ = y/x`, angleDeg: 30, isCorrect: false },
+          { label: `cos θ = x/y`, angleDeg: 45, isCorrect: false },
+        ];
+      }
+
+      // Variantları qarışdır
+      for (let i = options.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [options[i], options[j]] = [options[j], options[i]];
+      }
+    }
+
+    this.currentChallenge = { options };
+    this._renderOptions();
+    this.feedbackEl.className = 'bp-feedback';
+    this.feedbackEl.innerHTML = 'Seçim üçün <b>[1–4]</b> sıxın və ya <b>[Tab]</b> ilə klikləyin';
+  }
+
+  _renderOptions() {
+    this.optionsEl.innerHTML = '';
+    this.currentChallenge.options.forEach((opt, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'bp-opt-btn';
+      btn.innerHTML = `<span class="opt-key">${idx + 1}</span><span>${opt.label}</span>`;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.selectOption(idx);
+      });
+      this.optionsEl.appendChild(btn);
+    });
+  }
+
+  selectOption(index) {
+    if (!this.isOpen || !this.currentChallenge) return false;
+    const opt = this.currentChallenge.options[index];
+    if (!opt) return false;
+
+    this.selectedAngleDeg = opt.angleDeg;
+    if (opt.isCorrect) {
+      this.solvedCorrectly = true;
+    }
+    this.onSelectAngle(opt.angleDeg, opt.isCorrect);
+
+    const buttons = this.optionsEl.querySelectorAll('.bp-opt-btn');
+    buttons.forEach((b, i) => {
+      b.classList.remove('correct', 'wrong');
+      if (i === index) {
+        b.classList.add(opt.isCorrect ? 'correct' : 'wrong');
+      }
+    });
+
+    if (opt.isCorrect) {
+      this.solvedCorrectly = true;
+      this.audio.playLockConfirmed();
+      this.feedbackEl.className = 'bp-feedback ok';
+      this.feedbackEl.textContent = `DÜZGÜN! Lülə ${opt.angleDeg}° bucağa tənzimləndi.`;
+    } else {
+      this.audio.playDryFire();
+      this.feedbackEl.className = 'bp-feedback err';
+      this.feedbackEl.textContent = `YANLIŞ — Lülə ${opt.angleDeg}° oldu, yenidən hesablayın!`;
+    }
+    return true;
+  }
+
+  update(deltaTime) {
+    if (!this.isOpen) return;
+
+    this.visualAngleDeg = THREE.MathUtils.lerp(
+      this.visualAngleDeg,
+      this.selectedAngleDeg,
+      Math.min(1, deltaTime * 10)
+    );
+    this.barrelAngleEl.textContent = `${this.visualAngleDeg.toFixed(1)}°`;
+
+    // 3D yan görünüş snayper modelinin lüləsini seçilən bucağa qaldır/endir
+    this.previewPivot.rotation.z = THREE.MathUtils.degToRad(this.visualAngleDeg);
+    this.previewLaser.material.color.setHex(
+      this.solvedCorrectly ? 0x00ff88 : this.selectedAngleDeg !== 0 ? 0xff922b : 0x74c0fc
+    );
+
+    this.previewRenderer.render(this.previewScene, this.previewCamera);
+  }
+}

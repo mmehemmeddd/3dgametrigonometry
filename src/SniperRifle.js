@@ -21,6 +21,8 @@ export class SniperRifle {
     this.muzzleFlashTimer = 0;
     this.walkPhase = 0;
     this.breathPhase = 0;
+    this.targetElevationDeg = 0;
+    this.currentElevationDeg = 0;
 
     this._buildModel();
     this.root.add(this.rifleGroup);
@@ -264,6 +266,13 @@ export class SniperRifle {
     this.reloadAnimTime = 0;
   }
 
+  /**
+   * Ballistik hesablama panelindən seçilən yüksəliş bucağını (°) təyin edir.
+   */
+  setElevationAngle(deg) {
+    this.targetElevationDeg = THREE.MathUtils.clamp(deg, -35, 75);
+  }
+
   getMuzzleWorldPosition(target = new THREE.Vector3()) {
     return this.muzzleAnchor.getWorldPosition(target);
   }
@@ -344,8 +353,15 @@ export class SniperRifle {
       targetPos.z + this.recoilZ
     );
 
+    this.currentElevationDeg = THREE.MathUtils.lerp(
+      this.currentElevationDeg,
+      this.targetElevationDeg,
+      Math.min(1, delta * 9)
+    );
+    const ballisticPitchRad = THREE.MathUtils.degToRad(this.currentElevationDeg);
+
     this.rifleGroup.rotation.set(
-      this.recoilPitch + Math.sin(this.breathPhase) * 0.004,
+      this.recoilPitch + Math.sin(this.breathPhase) * 0.004 + ballisticPitchRad * 0.65,
       0,
       reloadRoll
     );
