@@ -9,6 +9,7 @@ import { World } from './World.js';
 import { TrigonometryVisualizer } from './TrigonometryVisualizer.js';
 import { BallisticPanel } from './BallisticPanel.js';
 import { BulletSystem } from './BulletSystem.js';
+import { UnitCircleRadar } from './UnitCircleRadar.js';
 
 // --- DOM Elementləri ---
 const menuOverlay = document.getElementById('menu-overlay');
@@ -130,6 +131,7 @@ const ballisticPanel = new BallisticPanel(audio, (deg, isCorrect) => {
   }
 });
 const bulletSystem = new BulletSystem(scene, world, audio);
+const unitCircleRadar = new UnitCircleRadar(scene);
 const _playerBasePos = new THREE.Vector3();
 const _vizTargetPos = new THREE.Vector3();
 
@@ -341,6 +343,8 @@ function resetLockOn() {
 
 function getTargetLabel(targetObj) {
   switch (targetObj.type) {
+    case 'orbit':
+      return 'ORBİT HƏDƏFİ';
     case 'drone':
       return 'DRON';
     case 'radar':
@@ -429,11 +433,18 @@ function updateLockOn(deltaTime, scopeActive) {
       const absHeight = Math.abs(heightDiff);
       const hypDist = _playerBasePos.distanceTo(_vizTargetPos);
       const angleDeg = (Math.atan2(heightDiff, Math.max(0.001, horizDist)) * 180) / Math.PI;
+      const unitCircleInfo =
+        foundTarget.type === 'orbit'
+          ? unitCircleRadar.getUnitCircleInfo(_playerBasePos, _vizTargetPos)
+          : null;
+
       ballisticPanel.openForTarget(foundTarget.id, {
         horizDist,
         absHeight,
         hypDist,
         angleDeg,
+        targetType: foundTarget.type,
+        unitCircleInfo,
       });
     } else {
       lockedTarget = null;
@@ -603,7 +614,9 @@ function fireShot() {
       score += totalPoints;
       flashHitmarker();
 
-      if (outcome.type === 'drone') {
+      if (outcome.type === 'orbit') {
+        showToast(`VAHİD ÇEVRƏ ORBİT HƏDƏFİ MƏHV EDİLDİ! +${totalPoints} XAL`);
+      } else if (outcome.type === 'drone') {
         showToast(`DÜŞMƏN DRONU PARTLADILDI! +${totalPoints} XAL`);
       } else if (outcome.type === 'radar') {
         showToast(`RADAR MODULU MƏHV EDİLDİ! +${totalPoints} XAL`);
@@ -824,7 +837,7 @@ function animate() {
     const camWorldDelta = deltaTime * 0.22;
     worldElapsedTime += camWorldDelta;
     updateDynamicSun(worldElapsedTime);
-    world.update(camWorldDelta, worldElapsedTime);
+    world.update(camWorldDelta, worldElapsedTime, _playerBasePos);
     bulletSystem.update(deltaTime, camera);
     renderer.render(scene, camera);
   } else {
@@ -891,20 +904,25 @@ function animate() {
       adsFactor,
     });
 
+    _playerBasePos.set(
+      playerCapsule.start.x,
+      playerCapsule.start.y - 0.35,
+      playerCapsule.start.z
+    );
+
     updateDynamicSun(worldElapsedTime);
-    world.update(worldDelta, worldElapsedTime);
+    world.update(worldDelta, worldElapsedTime, _playerBasePos);
     bulletSystem.update(deltaTime, camera);
     ballisticPanel.update(deltaTime);
 
-    // 8x Dürbün ilə hədəfə kilidlənmə zamanı 3D Düzbucaqlı Üçbucaq vizualizasiyası
+    // 8x Dürbün ilə hədəfə kilidlənmə zamanı 3D Düzbucaqlı Üçbucaq və Vahid Çevrə Radarı
     const activeVizTarget = lockedTarget || candidateTarget;
+    let activeOrbitPos = null;
     if (scopeActive && activeVizTarget && activeVizTarget.alive) {
-      _playerBasePos.set(
-        playerCapsule.start.x,
-        playerCapsule.start.y - 0.35,
-        playerCapsule.start.z
-      );
       activeVizTarget.hitMesh.getWorldPosition(_vizTargetPos);
+      if (activeVizTarget.type === 'orbit') {
+        activeOrbitPos = _vizTargetPos;
+      }
       trigVisualizer.update({
         camera,
         playerBasePos: _playerBasePos,
@@ -916,6 +934,8 @@ function animate() {
     } else {
       trigVisualizer.hide();
     }
+
+    unitCircleRadar.update(_playerBasePos, activeOrbitPos, worldElapsedTime);
 
     renderer.render(scene, camera);
   }

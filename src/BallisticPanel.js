@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SniperRifle } from './SniperRifle.js';
+import { UNIT_CIRCLE_ANGLES } from './UnitCircleRadar.js';
 
 /**
  * Dürbünlə hədəfə kilidlənərkən sağ tərəfdə açılan Ballistik Hesablama Paneli.
@@ -94,7 +95,10 @@ export class BallisticPanel {
   /**
    * Kilidlənmiş hədəfin üçbucaq ölçülərinə görə paneli açır və sual yaradır.
    */
-  openForTarget(targetId, { horizDist, absHeight, hypDist, angleDeg }) {
+  openForTarget(
+    targetId,
+    { horizDist, absHeight, hypDist, angleDeg, targetType = 'target', unitCircleInfo = null }
+  ) {
     const isNewTarget = !this.isOpen || this.currentTargetId !== targetId;
     this.isOpen = true;
     this.panelEl.classList.remove('hidden');
@@ -111,7 +115,14 @@ export class BallisticPanel {
       this.trueAngleDeg = angleDeg;
       this.selectedAngleDeg = 0;
       this.onSelectAngle(0, false);
-      this._generateChallenge({ horizDist, absHeight, hypDist, angleDeg });
+      this._generateChallenge({
+        horizDist,
+        absHeight,
+        hypDist,
+        angleDeg,
+        targetType,
+        unitCircleInfo,
+      });
     }
   }
 
@@ -126,15 +137,58 @@ export class BallisticPanel {
     this.panelEl.classList.add('hidden');
   }
 
-  _generateChallenge({ horizDist, absHeight, hypDist, angleDeg }) {
+  _generateChallenge({ horizDist, absHeight, hypDist, angleDeg, targetType, unitCircleInfo }) {
     this.questionCounter += 1;
-    const useRatioMode = this.questionCounter % 2 === 0;
     const trueDeg = Math.round(angleDeg);
     const absDeg = Math.max(1, Math.round(Math.abs(angleDeg)));
 
     let options = [];
 
-    if (!useRatioMode) {
+    if (targetType === 'orbit' && unitCircleInfo) {
+      // Sual Tipi 3: 3D Vahid Çevrə Radarı — Rübə uyğun Radian seçimi
+      const targetItem = unitCircleInfo.snapped;
+      this.modeEl.textContent = `VAHİD ÇEVRƏ · ${targetItem.quadrant} RÜB`;
+      this.questionEl.innerHTML =
+        `Orbit hədəfi <b>${targetItem.quadrant} Rübdə</b> ` +
+        `(<b>cos ${targetItem.cosSign}, sin ${targetItem.sinSign}</b>, ≈ <b>${targetItem.deg}°</b>) yerləşir. ` +
+        `Düzgün <b>radian</b> dəyərini seçin:`;
+
+      // Digər rüblərdən oxşar istinad bucaqlı yanıldıcı radianlar seç
+      const otherQuadrants = UNIT_CIRCLE_ANGLES.filter(
+        (item) => item.radLabel !== targetItem.radLabel && item.quadrant !== targetItem.quadrant
+      );
+      const sameRef = otherQuadrants.filter(
+        (item) => item.deg % 90 === targetItem.deg % 90
+      );
+      const distractors = [...sameRef];
+      for (const item of otherQuadrants) {
+        if (distractors.length >= 3) break;
+        if (!distractors.includes(item)) distractors.push(item);
+      }
+
+      const wrongAngles = [30, 45, 60];
+      options = [
+        {
+          label: `${targetItem.radLabel} rad`,
+          angleDeg: trueDeg,
+          isCorrect: true,
+        },
+        ...distractors.slice(0, 3).map((d, idx) => ({
+          label: `${d.radLabel} rad`,
+          angleDeg:
+            Math.abs(wrongAngles[idx] - absDeg) >= 6 ? wrongAngles[idx] : trueDeg + 22,
+          isCorrect: false,
+        })),
+      ];
+
+      for (let i = options.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [options[i], options[j]] = [options[j], options[i]];
+      }
+    } else {
+      const useRatioMode = this.questionCounter % 2 === 0;
+
+      if (!useRatioMode) {
       // Sual Tipi 1: Yüksəliş bucağı (θ) seçimi
       this.modeEl.textContent = 'YÜKSƏLİŞ BUCAĞI (θ)';
       this.questionEl.innerHTML =
@@ -212,9 +266,10 @@ export class BallisticPanel {
       }
 
       // Variantları qarışdır
-      for (let i = options.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [options[i], options[j]] = [options[j], options[i]];
+        for (let i = options.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [options[i], options[j]] = [options[j], options[i]];
+        }
       }
     }
 

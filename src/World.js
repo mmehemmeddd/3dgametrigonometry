@@ -38,6 +38,7 @@ export class World {
     this._buildRadarTower();
     this._buildTargetsAndBarrels();
     this._buildEnemyDrones();
+    this._buildOrbitalTargets();
 
     this.scene.add(this.collisionGroup);
     this.scene.add(this.visualGroup);
@@ -880,6 +881,72 @@ export class World {
   }
 
   /**
+   * Oyunçunun ətrafında 360 dərəcəlik dairəvi orbitdə fırlanan Vahid Çevrə Hədəfləri
+   */
+  _buildOrbitalTargets() {
+    const orbitConfigs = [
+      { radius: 28, alt: 6.5, angle: Math.PI / 4, speed: 0.085, color: 0x00e5ff },
+      { radius: 34, alt: 8.2, angle: (3 * Math.PI) / 4, speed: 0.075, color: 0xff4dff },
+      { radius: 30, alt: 7.0, angle: (5 * Math.PI) / 4, speed: 0.09, color: 0x00ff88 },
+      { radius: 36, alt: 9.0, angle: (7 * Math.PI) / 4, speed: 0.08, color: 0xffd43b },
+    ];
+
+    orbitConfigs.forEach((cfg, idx) => {
+      const group = new THREE.Group();
+      const x = Math.cos(cfg.angle) * cfg.radius;
+      const z = 16 - Math.sin(cfg.angle) * cfg.radius;
+      const y = this.getTerrainHeight(x, z) + cfg.alt;
+      group.position.set(x, y, z);
+
+      const coreMat = new THREE.MeshStandardMaterial({
+        color: cfg.color,
+        emissive: cfg.color,
+        emissiveIntensity: 1.15,
+        metalness: 0.5,
+        roughness: 0.2,
+      });
+      const ringMat = new THREE.MeshStandardMaterial({
+        color: 0xe9ecef,
+        metalness: 0.85,
+        roughness: 0.25,
+      });
+
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 1), coreMat);
+      core.castShadow = true;
+
+      const ringA = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.06, 10, 28), ringMat);
+      const ringB = new THREE.Mesh(new THREE.TorusGeometry(1.28, 0.05, 10, 28), coreMat);
+      ringB.rotation.x = Math.PI / 2;
+
+      group.add(core, ringA, ringB);
+      this.scene.add(group);
+
+      const orbitTarget = {
+        id: `orbit-${idx}`,
+        type: 'orbit',
+        group,
+        hitMesh: core,
+        ringA,
+        ringB,
+        orbitRadius: cfg.radius,
+        orbitAlt: cfg.alt,
+        orbitStartAngle: cfg.angle,
+        orbitSpeed: cfg.speed,
+        alive: true,
+        respawnTimer: 0,
+      };
+
+      core.userData.targetRef = orbitTarget;
+      core.userData.isHeadshot = true;
+      ringA.userData.targetRef = orbitTarget;
+      ringB.userData.targetRef = orbitTarget;
+
+      this.shootableMeshes.push(core, ringA, ringB);
+      this.targets.push(orbitTarget);
+    });
+  }
+
+  /**
    * Hədəfə, çəlləyə, drona və ya radar nüvəsinə dəymə
    */
   hitTarget(targetObj, hitPoint, isBullseye = false) {
@@ -887,6 +954,13 @@ export class World {
 
     targetObj.alive = false;
     targetObj.group.visible = false;
+
+    if (targetObj.type === 'orbit') {
+      targetObj.respawnTimer = 7.5;
+      const center = targetObj.group.position.clone();
+      this.spawnExplosion(center, 1.55);
+      return { hit: true, exploded: true, type: 'orbit', points: 350, center };
+    }
 
     if (targetObj.type === 'drone') {
       targetObj.respawnTimer = 8.0;
@@ -960,7 +1034,7 @@ export class World {
     return this.drones.filter((d) => d.alive).length;
   }
 
-  update(delta, elapsedTime) {
+  update(delta, elapsedTime, playerBasePos = null) {
     // Radar qülləsinin fırlanması və mayak işığı
     if (this.radarDishPivot) {
       this.radarDishPivot.rotation.y += delta * 0.42;
@@ -973,7 +1047,11 @@ export class World {
       this.radarBeaconMat.emissiveIntensity = pulse;
     }
 
-    // Hədəflərin, dronların və patrulun yenilənməsi
+    const cx = playerBasePos ? playerBasePos.x : 0;
+    const cz = playerBasePos ? playerBasePos.z : 16;
+    const cy = playerBasePos ? playerBasePos.y : 0;
+
+    // Hədəflərin, dronların, orbit hədəflərinin və patrulun yenilənməsi
     for (const t of this.targets) {
       if (!t.alive) {
         t.respawnTimer -= delta;
@@ -984,7 +1062,21 @@ export class World {
         continue;
       }
 
-      if (t.type === 'drone') {
+      if (t.type === 'orbit') {
+        const angle = t.orbitStartAngle + elapsedTime * t.orbitSpeed;
+        const ox = cx + Math.cos(angle) * t.orbitRadius;
+        const oz = cz - Math.sin(angle) * t.orbitRadius;
+        const terrainY = this.getTerrainHeight(ox, oz);
+        const oy =
+          Math.max(terrainY + 3.5, cy + t.orbitAlt) +
+          Math.sin(elapsedTime * 1.6 + t.orbitStartAngle) * 0.6;
+
+        t.group.position.set(ox, oy, oz);
+        t.ringA.rotation.x += delta * 1.9;
+        t.ringA.rotation.y += delta * 1.2;
+        t.ringB.rotation.y -= delta * 2.2;
+        t.ringB.rotation.z += delta * 0.9;
+      } else if (t.type === 'drone') {
         const angle = elapsedTime * t.speed + t.phase;
         const nextX = t.basePos.x + Math.cos(angle) * t.radiusX;
         const nextZ = t.basePos.z + Math.sin(angle * 0.8) * t.radiusZ;
