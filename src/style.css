@@ -2149,3 +2149,207 @@ input:focus {
 .mb-start-btn.danger:hover {
   background: #ff477e;
 }
+
+/* =====================================================================
+ * ULTRA-MİNİMALİST 3 ELEMENTLİ HUD DÜZÜLÜŞÜ (90% AÇIQ 3D SƏHNƏ)
+ * ===================================================================== */
+
+/* 1. Yuxarı Sol Künc: Çərçivəsiz Can zolağı (140x6px) + 1 qısa sətir */
+#hud-corner-left {
+  top: 18px;
+  left: 20px;
+  width: auto;
+  gap: 6px;
+}
+
+#hud-corner-left #minimap-wrap,
+#hud-corner-left #hud-mission-details,
+#hud-corner-left .hud-stats-strip,
+#hud-corner-left .gamification-bar,
+#hud-corner-left .mb-hud-meta,
+#hud-corner-left #hud-mission-objective,
+#hud-corner-left .vital-row,
+#hud-corner-left .vitals-card .vital-track:nth-of-type(2) {
+  display: none !important;
+}
+
+#hud-corner-left .hud-left-top-row,
+#hud-corner-left .hud-left-mission-col {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 6px;
+}
+
+#hud-corner-left #hud-mission-bar,
+#hud-corner-left .vitals-card {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 0 !important;
+}
+
+#hud-corner-left .vitals-card .vital-track {
+  width: 140px;
+  height: 6px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.52);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+#hud-corner-left .mb-hud-title {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: #f8fafc;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+}
+
+/* 2. Yuxarı Sağ Künc: Yalnız 3 kiçik 32x32 ikon (📐, 🔊, 🔄) */
+#hud-corner-right {
+  top: 18px;
+  right: 20px;
+  width: auto;
+}
+
+#hud-corner-right .hud-top-right,
+#hud-corner-right #hud-audio,
+#hud-corner-right .icon-hotkey {
+  display: none !important;
+}
+
+#hud-corner-right .hud-icon-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#hud-corner-right #hint-unlock-btn,
+#hud-corner-right #sound-toggle-btn,
+#hud-corner-right #cam-reset-btn {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+  backdrop-filter: blur(4px);
+  font-size: 15px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #f8fafc;
+  cursor: pointer;
+}
+
+#hud-corner-right #hint-unlock-btn:hover,
+#hud-corner-right #sound-toggle-btn:hover,
+#hud-corner-right #cam-reset-btn:hover {
+  background: rgba(15, 23, 42, 0.65);
+  border-color: rgba(0, 245, 212, 0.55);
+}
+
+/* 3. Aşağı Mərkəz: Yarı-şəffaf üzən kapsul (height: 44px) */
+#hud-bottom-shell {
+  display: none !important;
+}
+
+#ballistic-panel {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: auto !important;
+  max-width: calc(100vw - 32px);
+  height: 44px;
+  padding: 0 7px 0 16px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  z-index: 28;
+  pointer-events: auto;
+  animation: none;
+}
+
+.bp-legacy-hidden {
+  display: none !important;
+}
+
+.bp-short-given {
+  font-family: 'Consolas', monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #e2e8f0;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+
+#ballistic-panel #bp-angle-input {
+  width: 80px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(8, 6, 26, 0.65);
+  color: #f8fafc;
+  font-family: 'Consolas', monospace;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  outline: none;
+}
+
+#ballistic-panel #bp-angle-input:focus {
+  border-color: #00f5d4;
+  box-shadow: 0 0 10px rgba(0, 245, 212, 0.35);
+}
+
+#ballistic-panel #bp-submit-btn {
+  height: 30px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: none;
+  background: #00f5d4;
+  color: #09071a;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.6px;
+  cursor: pointer;
+  transition: transform 0.08s ease, background 0.14s ease;
+}
+
+#ballistic-panel #bp-submit-btn:hover {
+  background: #38f8df;
+}
+
+#ballistic-panel #bp-submit-btn:active {
+  transform: scale(0.95);
+}
+
+/* Yığcam 1 saniyəlik Toast & Təmiz Banner */
+#toast-feed {
+  bottom: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+#toast-feed .toast {
+  padding: 5px 12px;
+  font-size: 11px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(0, 245, 212, 0.35);
+}

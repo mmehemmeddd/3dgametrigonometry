@@ -175,8 +175,8 @@ export class TrigonometryVisualizer {
 
   _createHologramLabel(borderCss, glowCss, textCss) {
     const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 112;
+    canvas.width = 160;
+    canvas.height = 56;
     const ctx = canvas.getContext('2d');
 
     const tex = new THREE.CanvasTexture(canvas);
@@ -217,53 +217,19 @@ export class TrigonometryVisualizer {
     if (labelObj.lastText === key) return;
     labelObj.lastText = key;
 
-    const { ctx, canvas, tex, borderCss, glowCss, textCss } = labelObj;
+    const { ctx, canvas, tex, glowCss, textCss } = labelObj;
     const w = canvas.width;
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    // Holoqram panel çərçivəsi
-    const pad = 10;
-    const rw = w - pad * 2;
-    const rh = h - pad * 2;
-    const r = 18;
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(pad, pad, rw, rh, r);
-    ctx.fillStyle = 'rgba(12, 10, 32, 0.86)';
-    ctx.shadowColor = glowCss;
-    ctx.shadowBlur = 16;
-    ctx.fill();
-
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = borderCss;
-    ctx.stroke();
-    ctx.restore();
-
-    // Skan xətti effekti
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
-    for (let y = pad + 8; y < h - pad; y += 8) {
-      ctx.fillRect(pad + 6, y, rw - 12, 2);
-    }
-
-    // Mətn
+    // Çərçivəsiz, yığcam 1-2 simvollu 3D mətn etiketi
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = textCss;
     ctx.shadowColor = glowCss;
-    ctx.shadowBlur = 8;
-
-    if (subText) {
-      ctx.font = 'bold 30px Consolas, "Segoe UI", monospace';
-      ctx.fillText(mainText, w / 2, h * 0.39);
-      ctx.font = '600 21px Consolas, "Segoe UI", monospace';
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(subText, w / 2, h * 0.72);
-    } else {
-      ctx.font = 'bold 33px Consolas, "Segoe UI", monospace';
-      ctx.fillText(mainText, w / 2, h / 2);
-    }
+    ctx.shadowBlur = 10;
+    ctx.font = 'bold 34px Consolas, "Segoe UI", monospace';
+    ctx.fillText(mainText, w / 2, h / 2);
 
     tex.needsUpdate = true;
   }
@@ -357,18 +323,12 @@ export class TrigonometryVisualizer {
     this.nodeC.position.copy(this._vC);
     this.nodeC.scale.setScalar(Math.max(0.95, distToCamC * (isLocked ? 0.05 : 0.036)));
 
-    // 3D Holoqram Etiketlərinin Mətnləri və Mövqeləri
-    this._drawHologramText(this.horizLabel, `Üfüqi: ${horizDist.toFixed(1)} m`, 'Bitişik (x/z)');
-    this._drawHologramText(
-      this.vertLabel,
-      `Hündürlük: ${absHeight.toFixed(1)} m`,
-      heightDiff >= 0 ? 'Qarşı (+y)' : 'Qarşı (-y)'
-    );
-    const sign = angleDeg >= 0 ? '+' : '';
+    // 3D Obyektlərin üstündə qısa 1-2 simvollu etiketlər (12m, 15m, θ)
+    this._drawHologramText(this.horizLabel, `${Math.round(horizDist)}m`);
+    this._drawHologramText(this.vertLabel, `${Math.round(absHeight)}m`);
     this._drawHologramText(
       this.hypLabel,
-      `d = ${hypDist.toFixed(1)} m`,
-      hideTrueAngle ? 'Bucaq: θ = ?' : `Bucaq: ${sign}${angleDeg.toFixed(1)}°`
+      hideTrueAngle ? 'θ' : `${Math.round(angleDeg)}°`
     );
 
     // Real-Time Preview Laser Sight (#FFB703 qalın emissive önizləmə borusu)
@@ -409,9 +369,9 @@ export class TrigonometryVisualizer {
     const fovScale = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) / Math.tan(THREE.MathUtils.degToRad(10));
     const placeScale = (sprite) => {
       const d = Math.max(6, camera.position.distanceTo(sprite.position));
-      const h = d * 0.042 * fovScale;
-      sprite.scale.set(h * (512 / 112), h, 1);
-      sprite.material.opacity = 0.55 + 0.45 * lockProgress;
+      const h = d * 0.025 * fovScale;
+      sprite.scale.set(h * (160 / 56), h, 1);
+      sprite.material.opacity = 0.72 + 0.28 * lockProgress;
     };
 
     placeScale(this.horizLabel.sprite);

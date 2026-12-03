@@ -29,6 +29,7 @@ export class BallisticPanel {
     this.previewBoxEl = document.getElementById('barrel-preview-box');
     this.angleInputEl = document.getElementById('bp-angle-input');
     this.submitBtnEl = document.getElementById('bp-submit-btn');
+    this.shortGivenEl = document.getElementById('bp-short-given');
 
     this.isOpen = false;
     this.currentTargetId = null;
@@ -235,6 +236,11 @@ export class BallisticPanel {
     this.valXEl.textContent = `${Number(dispX).toFixed(1)} m`;
     this.valYEl.textContent = `${Number(dispY).toFixed(1)} m`;
     this.valDEl.textContent = `${Number(dispD).toFixed(1)} m`;
+    if (this.shortGivenEl) {
+      const aStr = Math.round(Number(dispX) * 10) / 10;
+      const bStr = Math.round(Number(dispY) * 10) / 10;
+      this.shortGivenEl.textContent = `a=${aStr}  b=${bStr}`;
+    }
 
     if (this.windRowEl) {
       if (windInfo && windInfo.active) {
@@ -262,6 +268,7 @@ export class BallisticPanel {
       }
     }
 
+    // Açıq olduqda fokus məcburiyyəti olmadan yazmağa hazır saxla
     if (isNewTarget) {
       this.currentTargetId = targetId;
       this.stage = 1;
@@ -277,11 +284,6 @@ export class BallisticPanel {
       this.onSelectAngle(0, false);
       if (this.angleInputEl) {
         this.angleInputEl.value = '';
-        if (!document.pointerLockElement) {
-          setTimeout(() => {
-            if (this.isOpen) this.angleInputEl?.focus();
-          }, 30);
-        }
       }
 
       if (mathSpec) {
@@ -587,6 +589,8 @@ export class BallisticPanel {
       this.solvedCorrectly ? 0x00ff88 : this.selectedAngleDeg !== 0 ? 0xff922b : 0x74c0fc
     );
 
-    this.previewRenderer.render(this.previewScene, this.previewCamera);
+    if (this.previewRenderer && this.previewBoxEl && this.previewBoxEl.offsetParent !== null) {
+      this.previewRenderer.render(this.previewScene, this.previewCamera);
+    }
   }
 }

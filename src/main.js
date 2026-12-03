@@ -230,6 +230,7 @@ const missionMapModal = document.getElementById('mission-map-modal');
 const mapOpenBtn = document.getElementById('map-open-btn');
 const mapCloseBtn = document.getElementById('map-close-btn');
 const soundToggleBtn = document.getElementById('sound-toggle-btn');
+const hudSoundGlyph = document.getElementById('hud-sound-glyph');
 const camResetBtn = document.getElementById('cam-reset-btn');
 const modeCampaignBtn = document.getElementById('mode-campaign-btn');
 const modeInfiniteBtn = document.getElementById('mode-infinite-btn');
@@ -772,15 +773,17 @@ let fpsFrames = 0;
 let fpsLastTime = performance.now();
 let hitmarkerTimer = 0;
 
-// --- Köməkçi UI funksiyaları ---
+// --- Köməkçi UI funksiyaları (1 saniyəlik yığcam toast) ---
 function showToast(text) {
+  if (!toastFeed) return;
+  toastFeed.innerHTML = '';
   const el = document.createElement('div');
   el.className = 'toast';
   el.textContent = text;
   toastFeed.appendChild(el);
   setTimeout(() => {
     el.remove();
-  }, 1900);
+  }, 1000);
 }
 
 function updateHUD() {
@@ -807,6 +810,7 @@ function updateHUD() {
   }
 
   hudAudio.textContent = audio.muted ? 'Bağlı' : 'Açıq';
+  if (hudSoundGlyph) hudSoundGlyph.textContent = audio.muted ? '🔇' : '🔊';
 }
 
 function flashHitmarker() {
@@ -928,12 +932,12 @@ function setAiming(nextAiming) {
   }
 }
 
-function resetLockOn() {
+function resetLockOn(closePanel = false) {
   candidateTarget = null;
   lockedTarget = null;
   lockProgress = 0;
   lockSoundPlayed = false;
-  ballisticPanel.close();
+  if (closePanel) ballisticPanel.close();
   rifle.setElevationAngle(0);
   lockReticleEl.className = 'lock-idle';
   scopeLockStatusEl.className = 'scope-lock-status';
@@ -1156,18 +1160,19 @@ function fireShot() {
     raycaster.ray.at(260, endPoint);
   }
 
-  // QAYDA: Dürbünsüz (adi vəziyyətdə) atəş hədəfi məhv etmir və düşmənləri xəbərdar edir!
-  if (!scopeActive) {
+  // Kapsuldan (VUR) və ya 8x dürbündən cavab göndərilirsə birbaşa aktiv hədəfə atəş aç
+  const activeShotTarget =
+    (lockedTarget && lockedTarget.alive ? lockedTarget : null) || world?.getSelectedTarget();
+
+  // QAYDA: Dürbünsüz (və kapsulda cavab yazılmayıbsa) atəş hədəfi məhv etmir
+  if (!scopeActive && !ballisticPanel.hasSelectedAnswer) {
     if (hits.length > 0) {
       world.spawnImpactSparks(hits[0].point, 0x9aa5b1, 8);
-      if (hits[0].object.userData.targetRef?.alive) {
-        showToast('DÜRBÜNSÜZ ZƏRƏR VERMİR — [Sağ Klik / E] İLƏ DÜRBÜNÜ AÇIN!');
-      }
     }
     if (world.triggerEnemyAlert(_playerBasePos)) {
       audio.playEnemyLockBeep();
-      showToast('DÜŞMƏN SƏSİ EŞİTDİ! 4s ƏRZİNDƏ SIĞINACAĞA GİRİN!');
     }
+    showToast('CAVAB DAXİL EDİN VƏ VUR BASIN');
     world.spawnTracer(muzzlePos, endPoint);
     updateHUD();
     if (ammo === 0) {
@@ -1178,33 +1183,24 @@ function fireShot() {
     return;
   }
 
-  // QAYDA: 8x Dürbündə hədəfə kilidlənmə (Lock-on) tələb olunur!
-  if (!lockedTarget || !lockedTarget.alive) {
-    if (hits.length > 0) {
-      world.spawnImpactSparks(hits[0].point, 0xffd080, 10);
-    }
-    if (world.triggerEnemyAlert(_playerBasePos)) {
-      audio.playEnemyLockBeep();
-    }
-    showToast('HƏDƏFƏ KİLİDLƏNMƏYİB — DÜRBÜNÜ HƏDƏFDƏ SAXLAYIN!');
-    world.spawnTracer(muzzlePos, endPoint);
-    updateHUD();
-    if (ammo === 0) {
-      setTimeout(() => {
-        if (ammo === 0 && !isReloading) reloadWeapon();
-      }, 600);
-    }
+  if (!activeShotTarget || !activeShotTarget.alive) {
+    showToast('AKTİV HƏDƏF TAPILMADI');
     return;
   }
 
-  // QAYDA: Kilidlənmiş hədəfi vurmaq üçün əvvəlcə Ballistik Paneldən cavab seçilməlidir!
+  if (activeShotTarget.shieldLocked) {
+    audio.shieldBlock();
+    showToast('QALXAN AKTİVDİR — ƏVVƏLCƏ YAN DÜŞMƏNİ VURUN!');
+    return;
+  }
+
   if (!ballisticPanel.hasSelectedAnswer) {
-    showToast('ƏVVƏLCƏ BALLİSTİK PANELİ CAVABLANDIRIN ([1–4] VƏ YA KLİK)!');
+    showToast('BUCAĞI YAZIN VƏ [VUR] BASIN');
     updateHUD();
     return;
   }
 
-  // SƏHV CAVAB: 1.5s Miss-Cam + 1 saniyə sonra düşmənin əks-hücumu (-25 HP, Camera Shake + Qırmızı Zərbə)
+  // SƏHV CAVAB: 0.8s Action Cam + 1 saniyə sonra düşmənin əks-hücumu (-25 HP, Camera Shake + Qırmızı Zərbə)
   if (!ballisticPanel.solvedCorrectly) {
     skillTracker.recordAttempt(ballisticPanel.currentMode, false);
     const formulaMap = {
@@ -1218,12 +1214,12 @@ function fireShot() {
       law_cos: 'c² = a² + b² - 2ab·cos(C)',
     };
     const usedFormula =
-      lockedTarget?.mathSpec?.formulaHint ||
+      activeShotTarget?.mathSpec?.formulaHint ||
       formulaMap[ballisticPanel.currentMode] ||
       missionManager.currentMissionData?.reminderFormula ||
       'tan(θ) = Qarşı / Bitişik';
     lastMistakeFormula = `Səhv düstur: ${usedFormula}`;
-    const attackerTarget = lockedTarget;
+    const attackerTarget = activeShotTarget;
     attackerTarget.hitMesh.getWorldPosition(_vizTargetPos);
 
     // 1 saniyə sonra aktiv və ya yan düşmənin qırmızı/bənövşəyi cavab atəşi
@@ -1268,9 +1264,9 @@ function fireShot() {
     return;
   }
 
-  // DÜZGÜN CAVAB: Bullet Cam (0.5s Hit-Stop + Fırlanan Güllə + Partlayış + Kill-Banner)
-  skillTracker.recordAttempt(lockedTarget.mathSpec?.mode || ballisticPanel.currentMode, true);
-  const hitTargetObj = lockedTarget;
+  // DÜZGÜN CAVAB: Bullet Cam (0.8s Action Cam + Fırlanan Güllə + Partlayış)
+  skillTracker.recordAttempt(activeShotTarget.mathSpec?.mode || ballisticPanel.currentMode, true);
+  const hitTargetObj = activeShotTarget;
   scopeOverlay.classList.add('hidden');
   crosshair.classList.add('hidden');
   ballisticPanel.close();
@@ -2020,11 +2016,32 @@ function animate() {
     bulletSystem.update(deltaTime, camera);
     ballisticPanel.update(deltaTime);
 
-    // 3D Düzbucaqlı Üçbucaq (Dürbün kilidi VƏ YA Aktiv Seçilmiş Hədəf üçün dərhal çəkilir)
+    // 3D Düzbucaqlı Üçbucaq və Aşağı Mərkəz Cavab Kapsulu (Aktiv Hədəf üçün həmişə hazır)
     const activeVizTarget = lockedTarget || candidateTarget || world.getSelectedTarget();
     let activeOrbitPos = null;
     if (isPlayingActive && activeVizTarget && activeVizTarget.alive) {
       activeVizTarget.hitMesh.getWorldPosition(_vizTargetPos);
+      if (!ballisticPanel.isOpen || ballisticPanel.currentTargetId !== activeVizTarget.id) {
+        const horizDist = Math.hypot(_vizTargetPos.x - _playerBasePos.x, _vizTargetPos.z - _playerBasePos.z);
+        const heightDiff = _vizTargetPos.y - _playerBasePos.y;
+        const absHeight = Math.abs(heightDiff);
+        const hypDist = _playerBasePos.distanceTo(_vizTargetPos);
+        const angleDeg = (Math.atan2(heightDiff, Math.max(0.001, horizDist)) * 180) / Math.PI;
+        const weaponSpec2 = arsenal.getActiveWeaponSpec();
+        ballisticPanel.openForTarget(activeVizTarget.id, {
+          horizDist,
+          absHeight,
+          hypDist,
+          angleDeg,
+          targetType: activeVizTarget.type,
+          missionNumber: missionManager.currentMission,
+          fixedAngleDeg: activeVizTarget.fixedAngleDeg ?? null,
+          windInfo,
+          laserRangefinder: weaponSpec2.laserRangefinder,
+          trigMode: activeVizTarget.trigMode || null,
+          mathSpec: activeVizTarget.mathSpec || null,
+        });
+      }
       if (
         activeVizTarget.type === 'orbit' ||
         activeVizTarget.type === 'bossGen' ||
@@ -2049,6 +2066,7 @@ function animate() {
       });
     } else {
       trigVisualizer.hide();
+      if (ballisticPanel.isOpen) ballisticPanel.close();
     }
 
     unitCircleRadar.update(_playerBasePos, activeOrbitPos, worldElapsedTime, windInfo);

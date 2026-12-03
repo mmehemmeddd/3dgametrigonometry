@@ -139,7 +139,11 @@ export class MissionManager {
   updateProceduralHUD({ missionData, progress, activeTarget }) {
     if (!missionData) return;
     if (this.hudTitleEl) {
-      this.hudTitleEl.textContent = missionData.badgeText;
+      const levelTag = String(missionData.level).padStart(2, '0');
+      const taskShort = activeTarget?.mathSpec?.unknownLabel?.includes('θ')
+        ? 'Bucağı tap'
+        : activeTarget?.mathSpec?.unknownLabel || 'Hədəfi vur';
+      this.hudTitleEl.textContent = `MİSSİYA ${levelTag} — ${taskShort}`;
     }
     if (this.hudObjectiveEl) {
       this.hudObjectiveEl.textContent = missionData.objectiveText;
