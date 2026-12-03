@@ -262,6 +262,7 @@ const goMistakeLineEl = document.getElementById('go-mistake-line');
 const goRetryBtn = document.getElementById('go-retry-btn');
 
 let gameMode = 'campaign'; // 'campaign' | 'infinite'
+let missionGenerationId = 0;
 let isVictoryOpen = false;
 let isGameOverOpen = false;
 let victoryTimerId = null;
@@ -393,6 +394,7 @@ const arsenal = new ArsenalManager(audio, gamification, {
     updateHUD();
   },
   onHealthZero: () => {
+    missionGenerationId += 1;
     if (victoryTimerId) {
       clearTimeout(victoryTimerId);
       victoryTimerId = null;
@@ -555,22 +557,37 @@ function resetCameraToTargetOrForward() {
 
 const missionManager = new MissionManager({
   onStartMission: (missionNum, isFreshRestart = false, missionData = null) => {
+    missionGenerationId += 1;
     audio.init();
     arsenal.close(false);
     skillTracker.close();
     toggleMissionMap(false);
     gamification.resetMissionHintFlag();
+
+    // Həm yeni başlanğıc, həm də Game Over retry zamanı mövqe/hərəkət/lülə qalıqlarını tam sıfırla
+    playerCapsule.start.copy(SPAWN_START);
+    playerCapsule.end.copy(SPAWN_END);
+    camera.position.copy(SPAWN_END);
+    playerVelocity.set(0, 0, 0);
+    fireCooldown = 0;
+    recoilKickAngle = 0;
+    camShakeTimer = 0;
+    isReloading = false;
+    Object.keys(keyStates).forEach((k) => {
+      keyStates[k] = false;
+    });
+
     if (isFreshRestart) {
-      score = 0;
+      score = scoreManager.totalScore;
       shotsFired = 0;
       shotsHit = 0;
-      playerCapsule.start.copy(SPAWN_START);
-      playerCapsule.end.copy(SPAWN_END);
-      camera.position.copy(SPAWN_END);
-      playerVelocity.set(0, 0, 0);
       gamification.reset();
+      scoreManager.resetStreak();
       arsenal.resetAll();
     } else {
+      if (arsenal.hp <= 0) {
+        scoreManager.resetStreak();
+      }
       arsenal.resetHealth();
     }
 
@@ -1254,11 +1271,12 @@ function fireShot() {
       'tan(θ) = Qarşı / Bitişik';
     lastMistakeFormula = `Səhv düstur: ${usedFormula}`;
     const attackerTarget = activeShotTarget;
+    const shotMissionGen = missionGenerationId;
     attackerTarget.hitMesh.getWorldPosition(_vizTargetPos);
 
-    // 1 saniyə sonra aktiv və ya yan düşmənin qırmızı/bənövşəyi cavab atəşi
+    // 1 saniyə sonra aktiv və ya yan düşmənin #FF2A6D cavab atəşi (köhnəlmiş missiya taymerini blokla)
     setTimeout(() => {
-      if (!world || missionManager.isBriefingOpen) return;
+      if (!world || missionGenerationId !== shotMissionGen || !isGameplayActive()) return;
       const shooter =
         (attackerTarget && attackerTarget.alive ? attackerTarget : null) ||
         world.proceduralTargets.find((t) => t.alive) ||
@@ -1436,6 +1454,7 @@ function fireShot() {
       });
 
       if (procProg.missionComplete) {
+        missionGenerationId += 1;
         if (missionManager.currentMissionData?.isBossMission) {
           audio.bossDefeated();
         } else {
@@ -1658,25 +1677,6 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  // Ballistik Hesablama Paneli açıqdırsa 1-4 və Enter (Təsdiqlə və Atəş Aç)
-  if (ballisticPanel.isOpen) {
-    if (e.code === 'Enter') {
-      e.preventDefault();
-      ballisticPanel.submitAnswerAndFire();
-      return;
-    }
-
-    const numMatch = e.code.match(/^(?:Digit|Numpad)([1-4])$/);
-    if (numMatch) {
-      const idx = Number(numMatch[1]) - 1;
-      ballisticPanel.selectOption(idx);
-      if (ballisticPanel.solvedCorrectly) {
-        showToast('DÜZGÜN! ATƏŞ ÜÇÜN [Enter] VƏ YA SOL KLİK BASIN!');
-      }
-      return;
-    }
-  }
-
   // [1, 2, 3] 3 Hazır Kamera Baxış Bucağı arasında hamar keçid
   if (!missionManager.isBriefingOpen && menuOverlay.classList.contains('hidden')) {
     const camMatch = e.code.match(/^(?:Digit|Numpad)([1-3])$/);
@@ -1684,6 +1684,18 @@ document.addEventListener('keydown', (e) => {
       const preset = Number(camMatch[1]);
       if (isAiming) setAiming(false);
       triggerCameraPreset(preset, true, true);
+      return;
+    }
+    if (e.code === 'Escape') {
+      gamification.hideHint();
+    }
+  }
+
+  // Ballistik Hesablama Paneli açıqdırsa Enter (Təsdiqlə və Atəş Aç)
+  if (ballisticPanel.isOpen) {
+    if (e.code === 'Enter') {
+      e.preventDefault();
+      ballisticPanel.submitAnswerAndFire();
       return;
     }
   }

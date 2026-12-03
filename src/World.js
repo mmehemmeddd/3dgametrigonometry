@@ -1140,7 +1140,7 @@ export class World {
       const action = mixer.clipAction(clip);
       action.time = Math.random() * clip.duration;
       action.play();
-      this.robotMixers.push({ mixer, target: targetObj });
+      this.robotMixers.push({ mixer, target: targetObj, robotRoot: robot });
     }
   }
 
@@ -1511,8 +1511,38 @@ export class World {
       }
       const tIdx = this.targets.indexOf(pt);
       if (tIdx !== -1) this.targets.splice(tIdx, 1);
-      this.robotMixers = this.robotMixers.filter((m) => m.target !== pt);
     }
+
+    // Köhnə AnimationMixer resurslarını tam azad et (skelet sızmasının qarşısını almaq üçün)
+    this.robotMixers = this.robotMixers.filter((m) => {
+      if (this.proceduralTargets.includes(m.target)) {
+        m.mixer.stopAllAction();
+        if (m.robotRoot) m.mixer.uncacheRoot(m.robotRoot);
+        return false;
+      }
+      return true;
+    });
+
+    // Müvəqqəti şüa, plazma, hissəcik və üzən xal pop-up resurslarını təmizlə
+    for (const tr of this.tracers) {
+      this.scene.remove(tr.mesh);
+      tr.mesh.geometry?.dispose?.();
+      tr.mesh.material?.dispose?.();
+    }
+    this.tracers = [];
+    for (const pb of this.plasmaBolts) {
+      this.scene.remove(pb.mesh);
+      pb.mesh.geometry?.dispose?.();
+      pb.mesh.material?.dispose?.();
+    }
+    this.plasmaBolts = [];
+    for (const pop of this.scorePopups) {
+      this.scene.remove(pop.sprite);
+      pop.sprite.material.map?.dispose?.();
+      pop.sprite.material?.dispose?.();
+    }
+    this.scorePopups = [];
+    this.particleSystem.clearAll();
 
     this.shootableMeshes = this.shootableMeshes.filter(
       (mesh) => !this.proceduralTargets.includes(mesh.userData?.targetRef)
@@ -1528,6 +1558,8 @@ export class World {
           } else {
             obj.material?.dispose?.();
           }
+        } else if (obj.isLight) {
+          obj.dispose?.();
         }
       });
       this.proceduralGroup.remove(rootChild);

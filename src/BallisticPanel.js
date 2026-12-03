@@ -113,25 +113,52 @@ export class BallisticPanel {
     }
 
     const val = Number(raw);
-    if (!Number.isFinite(val) || val < -85 || val > 85) {
+    const expectsLength =
+      this.currentMode === 'side' ||
+      this.currentMode === 'law_cosines' ||
+      this.currentMode === 'law_sines';
+    const minVal = expectsLength ? 0.5 : -85;
+    const maxVal = expectsLength ? 500 : 85;
+    if (!Number.isFinite(val) || val < minVal || val > maxVal) {
       this.audio.playDryFire();
       this.audio.wrongAnswer?.();
       this.feedbackEl.className = 'bp-feedback err';
-      this.feedbackEl.textContent = 'Bucaq -85° ilə +85° arasında olmalıdır!';
+      this.feedbackEl.textContent = expectsLength
+        ? 'Məsafə 0.5 m ilə 500 m arasında olmalıdır!'
+        : 'Bucaq -85° ilə +85° arasında olmalıdır!';
       this.angleInputEl?.focus();
       return false;
     }
 
-    const isCorrect = Math.abs(val - this.trueAngleDeg) <= 1.8;
-    const isPerfect = isCorrect && Math.abs(val - this.trueAngleDeg) <= 0.35;
+    let isCorrect = false;
+    let isPerfect = false;
+    let fireAngleDeg = val;
+
+    if (expectsLength && Number.isFinite(this.expectedLengthVal)) {
+      const lenDiff = Math.abs(val - this.expectedLengthVal);
+      const angDiff = Math.abs(val - this.trueAngleDeg);
+      if (lenDiff <= 0.6) {
+        isCorrect = true;
+        isPerfect = lenDiff <= 0.08;
+        fireAngleDeg = this.trueAngleDeg;
+      } else if (angDiff <= 1.8) {
+        isCorrect = true;
+        isPerfect = angDiff <= 0.35;
+        fireAngleDeg = val;
+      }
+    } else {
+      isCorrect = Math.abs(val - this.trueAngleDeg) <= 1.8;
+      isPerfect = isCorrect && Math.abs(val - this.trueAngleDeg) <= 0.35;
+    }
+
     this.lastAnswerTimeSec = (performance.now() - this.questionStartTime) / 1000;
     this.isPerfectAnswer = isPerfect;
-    this.selectedAngleDeg = val;
-    this.previewAngleDeg = val;
+    this.selectedAngleDeg = fireAngleDeg;
+    this.previewAngleDeg = fireAngleDeg;
     this.hasSelectedAnswer = true;
-    this.selectedOption = { label: `${val}°`, angleDeg: val, isCorrect, isPerfect };
+    this.selectedOption = { label: `${val}`, angleDeg: fireAngleDeg, isCorrect, isPerfect };
     this.solvedCorrectly = isCorrect;
-    this.onSelectAngle(val, isCorrect);
+    this.onSelectAngle(fireAngleDeg, isCorrect);
 
     if (isCorrect) {
       this.audio.playLockConfirmed();
@@ -291,8 +318,20 @@ export class BallisticPanel {
       this.trueAngleDeg = mathSpec ? mathSpec.trueAngleDeg : (fixedAngleDeg ?? angleDeg);
       this.selectedAngleDeg = 0;
       this.onSelectAngle(0, false);
+      this.expectedLengthVal = null;
+      if (mathSpec && (this.currentMode === 'side' || this.currentMode === 'law_cosines' || this.currentMode === 'law_sines')) {
+        const correctOpt = mathSpec.options?.find((o) => o.isCorrect);
+        const matchNum = correctOpt?.label?.match(/([-+]?\d*\.?\d+)/);
+        this.expectedLengthVal = matchNum ? Number(matchNum[1]) : Number(dispD);
+      }
       if (this.angleInputEl) {
         this.angleInputEl.value = '';
+        this.angleInputEl.placeholder =
+          this.currentMode === 'side'
+            ? 'd (m)'
+            : this.currentMode === 'law_cosines' || this.currentMode === 'law_sines'
+              ? 'c (m)'
+              : 'θ°';
       }
 
       if (mathSpec) {
@@ -565,6 +604,8 @@ export class BallisticPanel {
       this.hasSelectedAnswer = true;
       this.selectedOption = opt;
       this.solvedCorrectly = true;
+      this.lastAnswerTimeSec = (performance.now() - this.questionStartTime) / 1000;
+      this.isPerfectAnswer = Math.abs((opt.angleDeg ?? this.trueAngleDeg) - this.trueAngleDeg) <= 0.35;
       this.onSelectAngle(opt.angleDeg, true);
       this.feedbackEl.className = 'bp-feedback ok';
       this.feedbackEl.textContent = `DÜZGÜN! Lülə ${opt.angleDeg}° oldu — ATƏŞ AÇIN!`;

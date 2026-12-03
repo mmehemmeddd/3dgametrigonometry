@@ -37,13 +37,29 @@ export class SkillTracker {
   }
 
   _load() {
+    const defaults = this._defaultData();
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return this._defaultData();
+      if (!raw) return defaults;
       const parsed = JSON.parse(raw);
-      return { ...this._defaultData(), ...parsed };
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return defaults;
+      }
+      const clean = { ...defaults };
+      for (const key of Object.keys(CATEGORY_META)) {
+        const entry = parsed[key];
+        if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+          const total = Number.isFinite(entry.total) ? Math.max(0, Math.round(entry.total)) : 0;
+          const hit = Number.isFinite(entry.hit) ? Math.max(0, Math.min(total, Math.round(entry.hit))) : 0;
+          clean[key] = { hit, total };
+        }
+      }
+      if (Number.isFinite(parsed.pureMathematicianCount)) {
+        clean.pureMathematicianCount = Math.max(0, Math.round(parsed.pureMathematicianCount));
+      }
+      return clean;
     } catch {
-      return this._defaultData();
+      return defaults;
     }
   }
 

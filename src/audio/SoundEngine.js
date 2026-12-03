@@ -34,9 +34,16 @@ export class SoundEngine extends AudioManager {
       const raw = localStorage.getItem(MIXER_STORAGE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw);
-      if (typeof parsed.masterVolume === 'number') this.masterVolume = parsed.masterVolume;
-      if (typeof parsed.sfxVolume === 'number') this.sfxVolume = parsed.sfxVolume;
-      if (typeof parsed.ambientVolume === 'number') this.ambientVolume = parsed.ambientVolume;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+      if (Number.isFinite(parsed.masterVolume)) {
+        this.masterVolume = Math.max(0, Math.min(1, parsed.masterVolume));
+      }
+      if (Number.isFinite(parsed.sfxVolume)) {
+        this.sfxVolume = Math.max(0, Math.min(1, parsed.sfxVolume));
+      }
+      if (Number.isFinite(parsed.ambientVolume)) {
+        this.ambientVolume = Math.max(0, Math.min(1, parsed.ambientVolume));
+      }
       if (typeof parsed.muted === 'boolean') this.muted = parsed.muted;
     } catch {
       // Səssiz davam et
@@ -207,7 +214,7 @@ export class SoundEngine extends AudioManager {
 
   /** 1. uiHover: 25ms mikro-klik (1200Hz sine) */
   uiHover() {
-    if (!this.ctx || this.ctx.state !== 'running') return;
+    if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
     const nowMs = performance.now();
     if (nowMs - this._lastHoverTime < 35) return;
     this._lastHoverTime = nowMs;
@@ -228,7 +235,7 @@ export class SoundEngine extends AudioManager {
   /** 2. uiClick: mexaniki-elektron klik (800Hz -> 400Hz) */
   uiClick() {
     this.init();
-    if (!this.ctx) return;
+    if (this.muted || !this.ctx) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();

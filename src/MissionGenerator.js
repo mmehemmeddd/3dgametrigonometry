@@ -217,14 +217,14 @@ export class InfiniteMissionGenerator {
     };
   }
 
-  _buildTier2Challenge(level, horiz, heightDiff, hyp, roleLabel) {
+  _buildTier2Challenge(level, horiz, heightDiff, hyp, roleLabel, forceVariant = null) {
     const absH = Math.max(1, Math.round(Math.abs(heightDiff) * 10) / 10);
     const xRound = Math.max(8, Math.round(horiz * 10) / 10);
-    const dRound = Math.round(Math.hypot(xRound, absH) * 10) / 10;
+    const dRound = Math.max(0.1, Math.round(Math.hypot(xRound, absH) * 10) / 10);
     const trueDeg = Number(((Math.atan2(heightDiff, xRound) * 180) / Math.PI).toFixed(1));
     const isDepression = heightDiff < -0.5;
 
-    const variant = (level + this.seedCounter++) % 3;
+    const variant = forceVariant !== null ? forceVariant : (level + this.seedCounter++) % 3;
     if (variant === 0) {
       // Yüksəliş / Eniş bucağı
       const sign = isDepression ? -1 : 1;
@@ -401,8 +401,9 @@ export class InfiniteMissionGenerator {
       };
     }
 
-    // Sinuslar teoremi
-    const trueVal = Number((c.b * Math.sin(THREE.MathUtils.degToRad(c.alphaDeg)) / Math.sin(THREE.MathUtils.degToRad(c.gamma))).toFixed(1));
+    // Sinuslar teoremi (sıfıra bölmədən qorunan sin(gamma))
+    const sinGamma = Math.max(0.01, Math.abs(Math.sin(THREE.MathUtils.degToRad(c.gamma))));
+    const trueVal = Number(((c.b * Math.sin(THREE.MathUtils.degToRad(c.alphaDeg))) / sinGamma).toFixed(1));
     const wrongs = [
       Number((trueVal + 6.4).toFixed(1)),
       Number((trueVal - 5.1).toFixed(1)),
@@ -444,9 +445,9 @@ export class InfiniteMissionGenerator {
       return this._buildTier4Challenge(level, horiz, heightDiff, hyp, `${roleLabel} [ADAPTİV]`);
     }
     if (category === 'ratios') {
-      // Nisbət tapşırığını məcburi et (variant % 3 !== 0)
-      this.seedCounter = 1;
-      return this._buildTier2Challenge(level, horiz, heightDiff, hyp, `${roleLabel} [ADAPTİV]`);
+      // Nisbət tapşırığını məcburi et (variant 1 və ya 2)
+      const ratioVar = 1 + ((level + this.seedCounter++) % 2);
+      return this._buildTier2Challenge(level, horiz, heightDiff, hyp, `${roleLabel} [ADAPTİV]`, ratioVar);
     }
     // angles
     return this._buildTier1Challenge(level, `${roleLabel} [ADAPTİV]`);

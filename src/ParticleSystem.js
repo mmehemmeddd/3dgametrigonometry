@@ -23,6 +23,21 @@ export class ParticleSystem {
     }
   }
 
+  clearAll() {
+    for (const r of this.rings) {
+      this._disposeMesh(r.mesh);
+    }
+    this.rings = [];
+    for (const p of this.particles) {
+      this._disposeMesh(p.mesh);
+      if (p.light) {
+        this.scene.remove(p.light);
+        p.light.dispose?.();
+      }
+    }
+    this.particles = [];
+  }
+
   /**
    * 28 ədəd fırlanan 3D həndəsi hissəcik + genişlənən şok dalğası halqaları ilə partlayış yaradır.
    */
