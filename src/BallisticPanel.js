@@ -44,6 +44,9 @@ export class BallisticPanel {
     this.trueAngleDeg = 0;
     this.previewAngleDeg = null;
     this.questionCounter = 0;
+    this.questionStartTime = performance.now();
+    this.lastAnswerTimeSec = 0;
+    this.isPerfectAnswer = false;
 
     this.selectedAngleDeg = 0;
     this.visualAngleDeg = 0;
@@ -120,10 +123,13 @@ export class BallisticPanel {
     }
 
     const isCorrect = Math.abs(val - this.trueAngleDeg) <= 1.8;
+    const isPerfect = isCorrect && Math.abs(val - this.trueAngleDeg) <= 0.35;
+    this.lastAnswerTimeSec = (performance.now() - this.questionStartTime) / 1000;
+    this.isPerfectAnswer = isPerfect;
     this.selectedAngleDeg = val;
     this.previewAngleDeg = val;
     this.hasSelectedAnswer = true;
-    this.selectedOption = { label: `${val}°`, angleDeg: val, isCorrect };
+    this.selectedOption = { label: `${val}°`, angleDeg: val, isCorrect, isPerfect };
     this.solvedCorrectly = isCorrect;
     this.onSelectAngle(val, isCorrect);
 
@@ -277,6 +283,9 @@ export class BallisticPanel {
       this.hasSelectedAnswer = false;
       this.selectedOption = null;
       this.previewAngleDeg = null;
+      this.questionStartTime = performance.now();
+      this.lastAnswerTimeSec = 0;
+      this.isPerfectAnswer = false;
       this.currentHorizDist = Number(dispX) || 20;
       this.currentMode = mathSpec?.mode || (targetType === 'orbit' ? 'radian' : 'angle');
       this.trueAngleDeg = mathSpec ? mathSpec.trueAngleDeg : (fixedAngleDeg ?? angleDeg);

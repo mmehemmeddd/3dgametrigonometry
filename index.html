@@ -174,7 +174,11 @@
                   <span class="hud-label">CAN</span>
                   <span id="hud-hp-val" class="vital-num">100 HP</span>
                 </div>
-                <div class="vital-track"><div id="hud-hp-fill" class="vital-fill" style="width:100%"></div></div>
+                <div class="hp-score-row">
+                  <div class="vital-track"><div id="hud-hp-fill" class="vital-fill" style="width:100%"></div></div>
+                  <span id="hud-min-score" class="hud-min-score">0 XAL</span>
+                  <span id="hud-min-combo" class="hud-min-combo hidden">2x KOMBO</span>
+                </div>
                 <div class="vital-row">
                   <span class="hud-label">ZİREH</span>
                   <span id="hud-armor-val" class="vital-num armor">50 ZİREH</span>
@@ -278,6 +282,9 @@
           <div class="kb-kicker">HEADSHOT · DƏQİQ HESABLAMA!</div>
           <div id="kill-banner-sub" class="kb-sub">+300 XAL · +255 XP</div>
         </div>
+
+        <!-- Rütbə Yüksəlməsi Bildirişi (2s) -->
+        <div id="rank-banner" class="hidden">YENİ RÜTBƏ: ŞAGİRD</div>
 
         <div id="toast-feed"></div>
 

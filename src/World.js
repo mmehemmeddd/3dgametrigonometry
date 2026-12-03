@@ -27,6 +27,7 @@ export class World {
     this.particleSystem = new ParticleSystem(scene);
     this.tracers = [];
     this.plasmaBolts = [];
+    this.scorePopups = [];
 
     this.radarDishPivot = null;
     this.radarTopBar = null;
@@ -1961,6 +1962,69 @@ export class World {
     this.particleSystem.spawnImpactRing(endPos, 0xff2a6d, 0.95);
   }
 
+  /**
+   * 5x Kombo Kritik Lazer (Overcharge) zəncirvari şüası
+   */
+  spawnCriticalChainLaser(startPos, endPos) {
+    const dist = startPos.distanceTo(endPos);
+    if (dist < 0.4) return;
+    const geo = new THREE.CylinderGeometry(0.08, 0.08, dist, 8);
+    geo.rotateX(Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0x00f5d4).multiplyScalar(3.0),
+      transparent: true,
+      opacity: 0.96,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(startPos).lerp(endPos, 0.5);
+    mesh.lookAt(endPos);
+    this.scene.add(mesh);
+    this.tracers.push({ mesh, life: 0.48, maxLife: 0.48 });
+    this.spawnImpactSparks(endPos, 0x00f5d4, 18);
+  }
+
+  /**
+   * Hədəfin üzərində yuxarı doğru süzülüb 1 saniyədə yox olan 3D üzən xal yazısı
+   */
+  spawnFloatingScorePopup(worldPos, text, colorHex = '#00f5d4') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 340;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 36px "Segoe UI", Consolas, sans-serif';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+    ctx.shadowBlur = 10;
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(8, 6, 26, 0.9)';
+    ctx.strokeText(text, canvas.width / 2, canvas.height / 2);
+    ctx.fillStyle = colorHex;
+    ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      opacity: 1,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.renderOrder = 998;
+    sprite.position.copy(worldPos).add(new THREE.Vector3(0, 1.8, 0));
+    sprite.scale.set(5.4, 1.52, 1);
+    this.scene.add(sprite);
+
+    this.scorePopups.push({ sprite, life: 1.0, maxLife: 1.0 });
+  }
+
   spawnImpactSparks(position, color = 0xffbe55, count = 12) {
     this.particleSystem.spawnSparks(position, color, count);
   }
@@ -2122,6 +2186,20 @@ export class World {
         pb.mesh.geometry.dispose();
         pb.mesh.material.dispose();
         this.plasmaBolts.splice(i, 1);
+      }
+    }
+
+    // 3D Üzən Xal Animasiyaları (1 saniyə yuxarı süzülür və yox olur)
+    for (let i = this.scorePopups.length - 1; i >= 0; i--) {
+      const pop = this.scorePopups[i];
+      pop.life -= delta;
+      pop.sprite.position.y += delta * 2.8;
+      pop.sprite.material.opacity = Math.max(0, pop.life / pop.maxLife);
+      if (pop.life <= 0) {
+        this.scene.remove(pop.sprite);
+        pop.sprite.material.map?.dispose?.();
+        pop.sprite.material.dispose();
+        this.scorePopups.splice(i, 1);
       }
     }
 

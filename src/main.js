@@ -17,6 +17,7 @@ import { PlayerAvatar } from './PlayerAvatar.js';
 import { MiniMap } from './MiniMap.js';
 import { ArsenalManager } from './ArsenalManager.js';
 import { SkillTracker } from './SkillTracker.js';
+import { ScoreManager } from './ScoreManager.js';
 
 // --- DOM Elementləri ---
 const menuOverlay = document.getElementById('menu-overlay');
@@ -46,6 +47,9 @@ const aiAlertBanner = document.getElementById('ai-alert-banner');
 const aiAlertText = document.getElementById('ai-alert-text');
 const killBanner = document.getElementById('kill-banner');
 const killBannerSub = document.getElementById('kill-banner-sub');
+const hudMinScoreEl = document.getElementById('hud-min-score');
+const hudMinComboEl = document.getElementById('hud-min-combo');
+const rankBannerEl = document.getElementById('rank-banner');
 
 // --- Səhnə, Kamera və Renderer (Dərin Kosmik Bənövşəyi-Göy Səma #0F0C29 -> #1E1B4B & FogExp2) ---
 const scene = new THREE.Scene();
@@ -225,6 +229,20 @@ const miniMap = new MiniMap('minimap-canvas');
 const bigMiniMap = new MiniMap('big-map-canvas');
 bigMiniMap.rangeMeters = 105;
 const skillTracker = new SkillTracker();
+const scoreManager = new ScoreManager();
+let rankBannerTimerId = null;
+
+function showRankBanner(rankName) {
+  if (!rankBannerEl || !rankName) return;
+  rankBannerEl.textContent = `YENİ RÜTBƏ: ${rankName.toUpperCase()}`;
+  rankBannerEl.classList.remove('hidden');
+  audio.playRankUp();
+  if (rankBannerTimerId) clearTimeout(rankBannerTimerId);
+  rankBannerTimerId = setTimeout(() => {
+    rankBannerTimerId = null;
+    rankBannerEl.classList.add('hidden');
+  }, 2000);
+}
 
 const missionMapModal = document.getElementById('mission-map-modal');
 const mapOpenBtn = document.getElementById('map-open-btn');
@@ -811,6 +829,22 @@ function updateHUD() {
 
   hudAudio.textContent = audio.muted ? 'Bağlı' : 'Açıq';
   if (hudSoundGlyph) hudSoundGlyph.textContent = audio.muted ? '🔇' : '🔊';
+
+  if (hudMinScoreEl) {
+    hudMinScoreEl.textContent = `${scoreManager.totalScore.toLocaleString('en-US')} XAL`;
+  }
+  if (hudMinComboEl) {
+    const mult = scoreManager.getMultiplier();
+    if (scoreManager.overchargeReady) {
+      hudMinComboEl.textContent = '5x ⚡ KRİTİK LAZER';
+      hudMinComboEl.classList.remove('hidden');
+    } else if (mult > 1) {
+      hudMinComboEl.textContent = `${mult}x KOMBO`;
+      hudMinComboEl.classList.remove('hidden');
+    } else {
+      hudMinComboEl.classList.add('hidden');
+    }
+  }
 }
 
 function flashHitmarker() {
@@ -1249,11 +1283,13 @@ function fireShot() {
       camera,
       onGroundImpact: (_endPos, overshoot, missDistM) => {
         gamification.recordMiss();
+        scoreManager.recordMiss();
+        updateHUD();
         const mText = Number.isFinite(missDistM) ? ` (${missDistM.toFixed(1)} m yayınma)` : '';
         showToast(
           overshoot
-            ? `SƏHV BUCAQ${mText} — GÜLLƏ HƏDƏFİN ÜSTÜNDƏN KEÇDİ!`
-            : `SƏHV BUCAQ${mText} — GÜLLƏ HƏDƏFİN ALTINDAN KEÇDİ!`
+            ? `SƏHV BUCAQ${mText} · -20 XAL`
+            : `SƏHV BUCAQ${mText} · -20 XAL`
         );
       },
       onMissCamFinish: () => {
@@ -1301,38 +1337,80 @@ function fireShot() {
       audio.playHitMarker();
       postFX.triggerAberration(0.011);
 
-      const { gainedXP, mult } = gamification.recordAccurateHit(100);
-      missionBestCombo = Math.max(missionBestCombo, mult);
-      missionBonusXP += gainedXP;
-      if (gamification.streak > 0 && gamification.streak % 3 === 0) {
+      const { gainedXP, mult: gamifMult } = gamification.recordAccurateHit(100);
+      const scoreRes = scoreManager.recordHit({
+        role: outcome.role || (targetObj.role === 'side' ? 'side' : 'primary'),
+        isPerfect: ballisticPanel.isPerfectAnswer,
+        answerTimeSec: ballisticPanel.lastAnswerTimeSec,
+      });
+
+      // 3x Kombo Mükafatı: +15 HP bərpası
+      if (scoreRes.healTrigger) {
         const healed = arsenal.healHp(15);
         if (healed > 0) {
-          showToast(`3 ARDICIL DƏQİQ ATIŞ! +${healed} HP BƏRPA OLUNDU!`);
+          showToast(`3x KOMBO MÜKAFATI! +${healed} HP`);
         }
       }
-      const bonus = outcome.role === 'side' && !outcome.mandatory ? 150 : 50;
-      const totalPoints = ((outcome.points || 150) + bonus) * mult;
-      score += totalPoints;
+
+      // 5x Kombo: "Kritik Lazer" (Overcharge) aktivləşməsi və ya icrası (yan + əsas hədəfi eyni anda vurur)
+      if (scoreRes.overchargeArmed) {
+        showToast('5x KOMBO! KRİTİK LAZER HAZIRDIR (NÖVBƏTİ ATIŞ x2)');
+      }
+
+      if (scoreRes.usedOvercharge && world.proceduralTargets) {
+        const companionRole = outcome.role === 'primary' ? 'side' : 'primary';
+        let companion = world.proceduralTargets.find(
+          (t) => t.alive && t.role === companionRole
+        ) || world.proceduralTargets.find((t) => t.alive && t.id !== targetObj.id);
+
+        if (companion && companion.alive) {
+          if (companion.shieldLocked) {
+            companion.shieldLocked = false;
+            if (companion.shieldDome) companion.shieldDome.visible = false;
+          }
+          const cPos = new THREE.Vector3();
+          companion.hitMesh.getWorldPosition(cPos);
+          world.spawnCriticalChainLaser(impactPos, cPos);
+          world.hitTarget(companion, cPos, true);
+          world.spawnFloatingScorePopup(cPos, `KRİTİK +${scoreRes.gained}`, '#ffb703');
+        }
+      }
+
+      // 3D Səhnədə Üzən Xal Animasiyası (+150 / MÜKƏMMƏL +200)
+      const popupPrefix = scoreRes.usedOvercharge
+        ? 'KRİTİK '
+        : scoreRes.perfectBonus > 0
+          ? 'MÜKƏMMƏL '
+          : '';
+      const popupColor = scoreRes.perfectBonus > 0 || scoreRes.usedOvercharge ? '#ffb703' : '#00f5d4';
+      world.spawnFloatingScorePopup(impactPos, `${popupPrefix}+${scoreRes.gained}`, popupColor);
+
+      if (scoreRes.rankUpName) {
+        showRankBanner(scoreRes.rankUpName);
+      }
+
+      const mult = Math.max(gamifMult, scoreRes.mult);
+      missionBestCombo = Math.max(missionBestCombo, scoreRes.mult);
+      missionBonusXP += gainedXP;
+      score = scoreRes.totalScore;
       flashHitmarker();
 
-      const multTag = mult > 1 ? ` [${mult}x KOMBO · HİPER-LAZER]` : '';
+      const multTag = scoreRes.mult > 1 ? ` [${scoreRes.mult}x KOMBO]` : '';
       const bannerTitle =
         outcome.role === 'side'
           ? `${targetObj.name?.toUpperCase() || 'YAN DÜŞMƏN'} MƏHV EDİLDİ!`
           : 'HEADSHOT · DƏQİQ HESABLAMA!';
-      showKillBanner(bannerTitle, `+${totalPoints} XAL · +${gainedXP} XP${multTag}`);
+      showKillBanner(bannerTitle, `+${scoreRes.gained} XAL${multTag}`);
 
       if (outcome.unlockedPrimaryShield) {
         audio.playRankUp();
-        showToast('QALXAN SÖNDÜ! İNDİ ƏSAS HƏDƏFƏ ATƏŞ AÇIN!');
-      } else if (outcome.role === 'side') {
-        showToast(
-          outcome.mandatory
-            ? `QALXAN GÖTÜRÜCÜ MƏHV EDİLDİ! +${totalPoints} XAL · +${gainedXP} XP${multTag}`
-            : `SNAYPER BONUSU (YAN HƏDƏF)! +${totalPoints} XAL · +${gainedXP} XP${multTag}`
-        );
-      } else {
-        showToast(`HƏDƏF MƏHV EDİLDİ! +${totalPoints} XAL · +${gainedXP} XP${multTag}`);
+        showToast('QALXAN SÖNDÜ!');
+      } else if (scoreRes.speedBonus > 0 && scoreRes.perfectBonus > 0) {
+        showToast(`MÜKƏMMƏL + SÜRƏT! +${scoreRes.gained} XAL`);
+      } else if (scoreRes.perfectBonus > 0) {
+        showToast(`MÜKƏMMƏL DƏQİQLİK! +${scoreRes.gained} XAL`);
+      } else if (scoreRes.speedBonus > 0) {
+        showToast(`SÜRƏT BONUSU! +${scoreRes.gained} XAL`);
       }
 
       missionManager.updateProceduralHUD({
@@ -1365,10 +1443,13 @@ function fireShot() {
         }
         const pure = gamification.checkPureMathematicianBonus();
         if (pure.awarded) {
-          score += pure.bonusPoints;
+          const noHintRes = scoreManager.recordNoHintBonus();
+          score = noHintRes.totalScore;
           missionBonusXP += pure.bonusXP;
           skillTracker.recordPureMathematician();
-          showToast(`SAF RİYAZİYYATÇI NİŞANI! +${pure.bonusPoints} XAL · +${pure.bonusXP} XP`);
+          if (noHintRes.rankUpName) showRankBanner(noHintRes.rankUpName);
+          showToast(`İPUCUSUZ HƏLL! +${noHintRes.gained} XAL`);
+          updateHUD();
         }
         suppressPauseMenu = true;
         ballisticCursorMode = true;
