@@ -1920,8 +1920,8 @@ input:focus {
 }
 
 /* Zireh barı və əlavə kart sıxlığını minimalist saxla (1 təmiz 100 HP bar) */
-.vitals-card .vital-row:nth-of-type(2),
-.vitals-card .vital-track:nth-of-type(2),
+.vitals-card .vital-row,
+.vitals-card .vital-track:last-child,
 .hud-stats-strip .hud-card-mini:nth-child(2),
 .gamification-bar .shield-mini {
   display: none;
@@ -2169,7 +2169,7 @@ input:focus {
 #hud-corner-left .mb-hud-meta,
 #hud-corner-left #hud-mission-objective,
 #hud-corner-left .vital-row,
-#hud-corner-left .vitals-card .vital-track:nth-of-type(2) {
+#hud-corner-left .vitals-card .vital-track:last-child {
   display: none !important;
 }
 
