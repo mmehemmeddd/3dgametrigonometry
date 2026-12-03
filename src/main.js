@@ -231,6 +231,26 @@ const mapOpenBtn = document.getElementById('map-open-btn');
 const mapCloseBtn = document.getElementById('map-close-btn');
 const soundToggleBtn = document.getElementById('sound-toggle-btn');
 const camResetBtn = document.getElementById('cam-reset-btn');
+const modeCampaignBtn = document.getElementById('mode-campaign-btn');
+const modeInfiniteBtn = document.getElementById('mode-infinite-btn');
+const victoryOverlay = document.getElementById('victory-overlay');
+const voStarsEl = document.getElementById('vo-stars');
+const voComboEl = document.getElementById('vo-combo');
+const voAccuracyEl = document.getElementById('vo-accuracy');
+const voNextBtn = document.getElementById('vo-next-btn');
+const gameoverOverlay = document.getElementById('gameover-overlay');
+const goMistakeLineEl = document.getElementById('go-mistake-line');
+const goRetryBtn = document.getElementById('go-retry-btn');
+
+let gameMode = 'campaign'; // 'campaign' | 'infinite'
+let isVictoryOpen = false;
+let isGameOverOpen = false;
+let victoryTimerId = null;
+let missionShotsFired = 0;
+let missionShotsHit = 0;
+let missionBestCombo = 1;
+let missionBonusXP = 0;
+let lastMistakeFormula = 'Səhv düstur: tan(θ) = Qarşı / Bitişik';
 
 let isMapModalOpen = false;
 function toggleMissionMap(forceState = null) {
@@ -354,12 +374,21 @@ const arsenal = new ArsenalManager(audio, gamification, {
     updateHUD();
   },
   onHealthZero: () => {
+    if (victoryTimerId) {
+      clearTimeout(victoryTimerId);
+      victoryTimerId = null;
+    }
     world?.resetAlerts();
     setAiming(false);
     resetLockOn();
     suppressPauseMenu = true;
+    ballisticCursorMode = true;
+    isGameOverOpen = true;
     if (document.pointerLockElement) document.exitPointerLock();
-    missionManager.showBriefing(missionManager.currentMission, 'defeat', _playerBasePos);
+    if (goMistakeLineEl) {
+      goMistakeLineEl.textContent = lastMistakeFormula;
+    }
+    gameoverOverlay?.classList.remove('hidden');
   },
   onCloseRequest: () => {
     ballisticCursorMode = false;
@@ -558,6 +587,19 @@ const missionManager = new MissionManager({
     maxAmmo = arsenal.getActiveWeaponSpec().maxAmmo;
     ammo = maxAmmo;
     isReloading = false;
+    isVictoryOpen = false;
+    isGameOverOpen = false;
+    missionShotsFired = 0;
+    missionShotsHit = 0;
+    missionBestCombo = 1;
+    missionBonusXP = 0;
+    if (victoryTimerId) {
+      clearTimeout(victoryTimerId);
+      victoryTimerId = null;
+    }
+    victoryOverlay?.classList.add('hidden');
+    gameoverOverlay?.classList.add('hidden');
+    lastMistakeFormula = `Səhv düstur: ${activeData.reminderFormula || 'tan(θ) = Qarşı / Bitişik'}`;
     resetLockOn();
     triggerCameraPreset(1, false, false);
     updateHUD();
@@ -655,6 +697,8 @@ function isGameplayActive() {
     !hud.classList.contains('hidden') &&
     menuOverlay.classList.contains('hidden') &&
     !missionManager.isBriefingOpen &&
+    !isVictoryOpen &&
+    !isGameOverOpen &&
     !arsenal.isOpen &&
     !skillTracker.isOpen &&
     !isMapModalOpen
@@ -1088,6 +1132,7 @@ function fireShot() {
 
   ammo -= 1;
   shotsFired += 1;
+  missionShotsFired += 1;
   fireCooldown = 0.85;
 
   audio.playGunshot();
@@ -1161,6 +1206,22 @@ function fireShot() {
   // SƏHV CAVAB: 1.5s Miss-Cam + 1 saniyə sonra düşmənin əks-hücumu (-25 HP, Camera Shake + Qırmızı Zərbə)
   if (!ballisticPanel.solvedCorrectly) {
     skillTracker.recordAttempt(ballisticPanel.currentMode, false);
+    const formulaMap = {
+      angle: 'tan(θ) = Qarşı / Bitişik',
+      side: 'Qarşı = Bitişik · tan(θ)',
+      sin: 'sin(θ) = Qarşı / Hipotenuz',
+      cos: 'cos(θ) = Bitişik / Hipotenuz',
+      tan: 'tan(θ) = Qarşı / Bitişik',
+      radian: 'Radian = dərəcə · π / 180',
+      law_sin: 'a / sin(A) = b / sin(B)',
+      law_cos: 'c² = a² + b² - 2ab·cos(C)',
+    };
+    const usedFormula =
+      lockedTarget?.mathSpec?.formulaHint ||
+      formulaMap[ballisticPanel.currentMode] ||
+      missionManager.currentMissionData?.reminderFormula ||
+      'tan(θ) = Qarşı / Bitişik';
+    lastMistakeFormula = `Səhv düstur: ${usedFormula}`;
     const attackerTarget = lockedTarget;
     attackerTarget.hitMesh.getWorldPosition(_vizTargetPos);
 
@@ -1225,6 +1286,7 @@ function fireShot() {
     },
     onImpact: (targetObj, impactPos) => {
       shotsHit += 1;
+      missionShotsHit += 1;
       const outcome = world.hitTarget(targetObj, impactPos, true);
       if (outcome.blockedByShield) {
         audio.shieldBlock();
@@ -1243,6 +1305,8 @@ function fireShot() {
       postFX.triggerAberration(0.011);
 
       const { gainedXP, mult } = gamification.recordAccurateHit(100);
+      missionBestCombo = Math.max(missionBestCombo, mult);
+      missionBonusXP += gainedXP;
       if (gamification.streak > 0 && gamification.streak % 3 === 0) {
         const healed = arsenal.healHp(15);
         if (healed > 0) {
@@ -1305,14 +1369,30 @@ function fireShot() {
         const pure = gamification.checkPureMathematicianBonus();
         if (pure.awarded) {
           score += pure.bonusPoints;
+          missionBonusXP += pure.bonusXP;
           skillTracker.recordPureMathematician();
           showToast(`SAF RİYAZİYYATÇI NİŞANI! +${pure.bonusPoints} XAL · +${pure.bonusXP} XP`);
         }
-        const nextLevel = missionManager.currentMission + 1;
-        const weakCat = skillTracker.getWeakestCategory()?.key || null;
         suppressPauseMenu = true;
+        ballisticCursorMode = true;
         if (document.pointerLockElement) document.exitPointerLock();
-        missionManager.showBriefing(nextLevel, null, _playerBasePos, weakCat);
+
+        // Hədəf məhv edildikdən 1 saniyə sonra mərkəzdə yığcam Victory Overlay aç
+        if (victoryTimerId) clearTimeout(victoryTimerId);
+        victoryTimerId = setTimeout(() => {
+          victoryTimerId = null;
+          isVictoryOpen = true;
+          const accPct =
+            missionShotsFired > 0
+              ? Math.min(100, Math.round((missionShotsHit / missionShotsFired) * 100))
+              : 100;
+          const starCount =
+            accPct >= 90 && arsenal.hp >= 75 ? 3 : accPct >= 60 && arsenal.hp >= 40 ? 2 : 1;
+          if (voStarsEl) voStarsEl.textContent = '★'.repeat(starCount) + '☆'.repeat(3 - starCount);
+          if (voComboEl) voComboEl.textContent = `${missionBestCombo}x · +${missionBonusXP} XP`;
+          if (voAccuracyEl) voAccuracyEl.textContent = `${accPct}%`;
+          victoryOverlay?.classList.remove('hidden');
+        }, 1000);
         return;
       }
 
@@ -1354,44 +1434,63 @@ function updateRangefinder() {
   }
 }
 
-// --- Hadisə Dinləyiciləri ---
-const mainMenuCard = document.querySelector('#menu-overlay .menu-card');
-const howToBtn = document.getElementById('btn-how-to-play');
-const trigTableBtn = document.getElementById('btn-trig-table');
-const howToModal = document.getElementById('howto-modal');
-const trigTableModal = document.getElementById('trig-table-modal');
-
-function closeMenuModals() {
-  howToModal?.classList.add('hidden');
-  trigTableModal?.classList.add('hidden');
-  mainMenuCard?.classList.remove('hidden');
+// --- Hadisə Dinləyiciləri (Minimalist Start, Victory, Game Over) ---
+function setGameMode(mode) {
+  gameMode = mode === 'infinite' ? 'infinite' : 'campaign';
+  modeCampaignBtn?.classList.toggle('active', gameMode === 'campaign');
+  modeInfiniteBtn?.classList.toggle('active', gameMode === 'infinite');
 }
 
-howToBtn?.addEventListener('click', () => {
-  mainMenuCard?.classList.add('hidden');
-  trigTableModal?.classList.add('hidden');
-  howToModal?.classList.remove('hidden');
+modeCampaignBtn?.addEventListener('click', () => setGameMode('campaign'));
+modeInfiniteBtn?.addEventListener('click', () => setGameMode('infinite'));
+
+function advanceFromVictory() {
+  if (!isVictoryOpen) return;
+  isVictoryOpen = false;
+  victoryOverlay?.classList.add('hidden');
+  ballisticCursorMode = false;
+  const nextLevel =
+    gameMode === 'infinite'
+      ? missionManager.currentMission + Math.max(1, Math.floor(Math.random() * 3))
+      : missionManager.currentMission + 1;
+  const weakCat = skillTracker.getWeakestCategory()?.key || null;
+  missionManager.prepareMission(nextLevel, _playerBasePos, weakCat);
+  missionManager.startCurrentMission();
+}
+
+function retryFromGameOver() {
+  if (!isGameOverOpen) return;
+  isGameOverOpen = false;
+  gameoverOverlay?.classList.add('hidden');
+  ballisticCursorMode = false;
+  const weakCat = skillTracker.getWeakestCategory()?.key || null;
+  missionManager.prepareMission(missionManager.currentMission, _playerBasePos, weakCat);
+  missionManager.startCurrentMission();
+}
+
+voNextBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  advanceFromVictory();
 });
 
-trigTableBtn?.addEventListener('click', () => {
-  mainMenuCard?.classList.add('hidden');
-  howToModal?.classList.add('hidden');
-  trigTableModal?.classList.remove('hidden');
-});
-
-document.querySelectorAll('[data-close-modal]').forEach((btn) => {
-  btn.addEventListener('click', closeMenuModals);
+goRetryBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  retryFromGameOver();
 });
 
 startBtn.addEventListener('click', () => {
   audio.init();
-  closeMenuModals();
   if (!missionStartedOnce) {
     missionStartedOnce = true;
     menuOverlay.classList.add('hidden');
-    missionManager.showBriefing(1);
+    const startLevel = gameMode === 'infinite' ? 4 : 1;
+    const weakCat = skillTracker.getWeakestCategory()?.key || null;
+    missionManager.prepareMission(startLevel, _playerBasePos, weakCat);
+    missionManager.startCurrentMission();
     return;
   }
+  menuOverlay.classList.add('hidden');
+  hud.classList.remove('hidden');
   safeLockPointer();
 });
 
@@ -1440,6 +1539,18 @@ document.addEventListener('keydown', (e) => {
   const typingInInput = document.activeElement === ballisticPanel.angleInputEl;
   if (!typingInInput) {
     keyStates[e.code] = true;
+  }
+
+  if (isVictoryOpen && e.code === 'Enter') {
+    e.preventDefault();
+    advanceFromVictory();
+    return;
+  }
+
+  if (isGameOverOpen && e.code === 'Enter') {
+    e.preventDefault();
+    retryFromGameOver();
+    return;
   }
 
   if (missionManager.isBriefingOpen && e.code === 'Enter') {
@@ -1710,6 +1821,22 @@ function animate() {
 
   const deltaTime = Math.min(0.05, clock.getDelta());
   if (!assetsReady || !world || !worldOctree || !bulletSystem) {
+    skyDome.position.set(camera.position.x, 0, camera.position.z);
+    postFX.render(deltaTime);
+    return;
+  }
+
+  if (!menuOverlay.classList.contains('hidden')) {
+    worldElapsedTime += deltaTime;
+    const bgAngle = performance.now() * 0.00016;
+    camera.position.set(
+      Math.sin(bgAngle) * 34,
+      11.5 + Math.sin(bgAngle * 1.35) * 1.8,
+      -12 + Math.cos(bgAngle) * 34
+    );
+    camera.lookAt(0, 3.2, -18);
+    updateDynamicSun(worldElapsedTime);
+    world.update(deltaTime, worldElapsedTime, _playerBasePos);
     skyDome.position.set(camera.position.x, 0, camera.position.z);
     postFX.render(deltaTime);
     return;

@@ -561,86 +561,46 @@
         </div>
       </div>
 
-      <!-- Başlanğıc / Pauza Menyusu -->
+      <!-- Başlanğıc Ekranı (Minimalist Glassmorphism) -->
       <div id="menu-overlay">
-        <div class="menu-card">
-          <div class="menu-badge">TRİGSNİPER 3D v2.0 · TAKTİKİ AI · ARSENAL &amp; RADAR</div>
-          <h1>TrigSniper 3D v2.0</h1>
-          <p class="menu-desc">
-            PUBG TPS kamerası, 15x AWM Termal Dürbünü, Külək Vektoru, Mini-Xəritə, AI əks-hücum mexanikası və 60 saniyəlik Komanda Kreyseri Boss döyüşü!
-          </p>
+        <div class="menu-card minimal-start-card">
+          <h1>TrigSniper 3D</h1>
 
-          <div class="menu-grid">
-            <div class="key-item"><kbd>W A S D</kbd><span>Hərəkət etmək</span></div>
-            <div class="key-item"><kbd>Shift / Space</kbd><span>Qaçış / Tullanma</span></div>
-            <div class="key-item"><kbd>B</kbd><span>Arsenal (AWM &amp; Zireh)</span></div>
-            <div class="key-item"><kbd>Siçan</kbd><span>Baxış və nişan</span></div>
-            <div class="key-item"><kbd>Sol Klik</kbd><span>Kilidli atəş</span></div>
-            <div class="key-item"><kbd>Sağ Klik / E</kbd><span>Dürbün (8x / 15x Termal)</span></div>
-            <div class="key-item"><kbd>R</kbd><span>Darağı yeniləmək</span></div>
-            <div class="key-item"><kbd>M / H</kbd><span>Səs / Düstur İpucu</span></div>
+          <div class="mode-selector" role="group" aria-label="Oyun Rejimi">
+            <button id="mode-campaign-btn" type="button" class="mode-pill active" data-mode="campaign">KAMPANİYA</button>
+            <button id="mode-infinite-btn" type="button" class="mode-pill" data-mode="infinite">SONSUZ REJİM</button>
           </div>
 
           <button id="start-btn" type="button" disabled>3D MODELLƏR YÜKLƏNİR...</button>
-
-          <div class="menu-secondary-actions">
-            <button id="btn-how-to-play" type="button" class="menu-sec-btn">Necə Oynanılır?</button>
-            <button id="btn-trig-table" type="button" class="menu-sec-btn">Triqonometriya Cədvəli</button>
-          </div>
-
-          <div class="menu-hint">Pauza üçün <b>ESC</b> düyməsini sıxın</div>
         </div>
+      </div>
 
-        <!-- Necə Oynanılır? Modalı -->
-        <div id="howto-modal" class="menu-modal hidden">
-          <div class="modal-head">
-            <h2>NECƏ OYNANILIR?</h2>
-            <button type="button" class="modal-close-btn" data-close-modal="howto-modal">← Geri</button>
+      <!-- Missiya Tamamlandı (Victory Overlay) -->
+      <div id="victory-overlay" class="hidden" aria-label="Missiya Tamamlandı">
+        <div class="flow-card victory-card">
+          <div class="flow-kicker success">MİSSİYA TAMAMLANDI</div>
+          <div id="vo-stars" class="vo-stars" aria-label="Ulduzlar">★★★</div>
+          <div class="vo-stats-row">
+            <div class="vo-stat">
+              <span class="vo-stat-label">KOMBO BONUSU</span>
+              <strong id="vo-combo" class="vo-stat-val">1x · +0 XP</strong>
+            </div>
+            <div class="vo-stat">
+              <span class="vo-stat-label">DƏQİQLİK</span>
+              <strong id="vo-accuracy" class="vo-stat-val">100%</strong>
+            </div>
           </div>
-          <ol class="howto-list">
-            <li><b>8x Snayper Dürbününü açın:</b> <code>Sağ Klik</code> və ya <code>E</code> düyməsi ilə kameranı zoom edin (<code>fov 75 → 20</code>) və <b>Slow-Motion</b> rejimini aktivləşdirin. Dürbünsüz atəş hədəfləri məhv etmir.</li>
-            <li><b>Hədəfə kilidlənin (Lock-on):</b> Nişangahı hədəfin üzərində saxlayın — 3D fəzada oyunçu ilə hədəf arasında neon <b>3D Düzbucaqlı Üçbucaq</b> və holoqram ölçüləri görünəcək.</li>
-            <li><b>Ballistik Paneli həll edin:</b> Sağda açılan paneldən düzgün yüksəliş bucağını (θ), triqonometrik nisbəti (sin / cos / tan) və ya Vahid Çevrə radianını (<code>1–4</code> düymələri və ya <code>Tab</code> + klik) seçin.</li>
-            <li><b>Atəş açın:</b> Düzgün cavabda <b>Bullet Cam</b> işə düşərək fırlanan güllə ilə hədəfi partladır; səhv cavabda güllə yayınıb yerə çırpılır və 1 Enerji Qalxanı itirilir.</li>
-            <li><b>XP, Kombo və İpucu:</b> Ardıcıl 3 dəqiq atışda <b>2x Hiper-Lazer</b> açılır. Çətinlik çəkdikdə <code>H</code> düyməsi ilə <code>50 XP</code> qarşılığında <b>Düstur İpucu</b> aça bilərsiniz.</li>
-          </ol>
+          <button id="vo-next-btn" type="button" class="mb-start-btn">NÖVBƏTİ MİSSİYA (Enter)</button>
         </div>
+      </div>
 
-        <!-- Triqonometriya Cədvəli Modalı -->
-        <div id="trig-table-modal" class="menu-modal hidden">
-          <div class="modal-head">
-            <h2>TRİQONOMETRİYA CƏDVƏLİ</h2>
-            <button type="button" class="modal-close-btn" data-close-modal="trig-table-modal">← Geri</button>
-          </div>
-          <div class="trig-table-wrap">
-            <table class="trig-table">
-              <thead>
-                <tr>
-                  <th>Dərəcə</th>
-                  <th>Radian</th>
-                  <th>sin θ</th>
-                  <th>cos θ</th>
-                  <th>tan θ</th>
-                  <th>Rüb</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr><td>0°</td><td>0</td><td>0</td><td>1</td><td>0</td><td>+cos</td></tr>
-                <tr><td>30°</td><td>π/6</td><td>1/2 (0.50)</td><td>√3/2 (0.87)</td><td>√3/3 (0.58)</td><td>I (+,+)</td></tr>
-                <tr><td>45°</td><td>π/4</td><td>√2/2 (0.71)</td><td>√2/2 (0.71)</td><td>1</td><td>I (+,+)</td></tr>
-                <tr><td>60°</td><td>π/3</td><td>√3/2 (0.87)</td><td>1/2 (0.50)</td><td>√3 (1.73)</td><td>I (+,+)</td></tr>
-                <tr><td>90°</td><td>π/2</td><td>1</td><td>0</td><td>∞</td><td>+sin</td></tr>
-                <tr><td>120°</td><td>2π/3</td><td>√3/2</td><td>-1/2</td><td>-√3</td><td>II (-,+)</td></tr>
-                <tr><td>135°</td><td>3π/4</td><td>√2/2</td><td>-√2/2</td><td>-1</td><td>II (-,+)</td></tr>
-                <tr><td>150°</td><td>5π/6</td><td>1/2</td><td>-√3/2</td><td>-√3/3</td><td>II (-,+)</td></tr>
-                <tr><td>180°</td><td>π</td><td>0</td><td>-1</td><td>0</td><td>-cos</td></tr>
-                <tr><td>225°</td><td>5π/4</td><td>-√2/2</td><td>-√2/2</td><td>1</td><td>III (-,-)</td></tr>
-                <tr><td>270°</td><td>3π/2</td><td>-1</td><td>0</td><td>∞</td><td>-sin</td></tr>
-                <tr><td>315°</td><td>7π/4</td><td>-√2/2</td><td>√2/2</td><td>-1</td><td>IV (+,-)</td></tr>
-                <tr><td>330°</td><td>11π/6</td><td>-1/2</td><td>√3/2</td><td>-√3/3</td><td>IV (+,-)</td></tr>
-              </tbody>
-            </table>
-          </div>
+      <!-- Can Bitdikdə (Game Over Overlay) -->
+      <div id="gameover-overlay" class="hidden" aria-label="Oyun Bitdi">
+        <div class="flow-card gameover-card">
+          <div class="flow-kicker danger">CAN BİTDİ · 0 HP</div>
+          <h2 class="go-title">MƏĞLUB OLDUN</h2>
+          <p id="go-mistake-line" class="go-mistake-line">Səhv düstur: tan(θ) = Qarşı / Bitişik</p>
+          <button id="go-retry-btn" type="button" class="mb-start-btn danger">YENİDƏN CƏHD ET (Enter)</button>
         </div>
       </div>
 
