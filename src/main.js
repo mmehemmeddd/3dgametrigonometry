@@ -250,8 +250,6 @@ const mapCloseBtn = document.getElementById('map-close-btn');
 const soundToggleBtn = document.getElementById('sound-toggle-btn');
 const hudSoundGlyph = document.getElementById('hud-sound-glyph');
 const camResetBtn = document.getElementById('cam-reset-btn');
-const modeCampaignBtn = document.getElementById('mode-campaign-btn');
-const modeInfiniteBtn = document.getElementById('mode-infinite-btn');
 const victoryOverlay = document.getElementById('victory-overlay');
 const voStarsEl = document.getElementById('vo-stars');
 const voComboEl = document.getElementById('vo-combo');
@@ -261,7 +259,6 @@ const gameoverOverlay = document.getElementById('gameover-overlay');
 const goMistakeLineEl = document.getElementById('go-mistake-line');
 const goRetryBtn = document.getElementById('go-retry-btn');
 
-let gameMode = 'campaign'; // 'campaign' | 'infinite'
 let missionGenerationId = 0;
 let isVictoryOpen = false;
 let isGameOverOpen = false;
@@ -1519,24 +1516,12 @@ function updateRangefinder() {
 }
 
 // --- Hadisə Dinləyiciləri (Minimalist Start, Victory, Game Over) ---
-function setGameMode(mode) {
-  gameMode = mode === 'infinite' ? 'infinite' : 'campaign';
-  modeCampaignBtn?.classList.toggle('active', gameMode === 'campaign');
-  modeInfiniteBtn?.classList.toggle('active', gameMode === 'infinite');
-}
-
-modeCampaignBtn?.addEventListener('click', () => setGameMode('campaign'));
-modeInfiniteBtn?.addEventListener('click', () => setGameMode('infinite'));
-
 function advanceFromVictory() {
   if (!isVictoryOpen) return;
   isVictoryOpen = false;
   victoryOverlay?.classList.add('hidden');
   ballisticCursorMode = false;
-  const nextLevel =
-    gameMode === 'infinite'
-      ? missionManager.currentMission + Math.max(1, Math.floor(Math.random() * 3))
-      : missionManager.currentMission + 1;
+  const nextLevel = (Number(missionManager.currentMission) || 1) + 1;
   const weakCat = skillTracker.getWeakestCategory()?.key || null;
   missionManager.prepareMission(nextLevel, _playerBasePos, weakCat);
   missionManager.startCurrentMission();
@@ -1567,7 +1552,7 @@ startBtn.addEventListener('click', () => {
   if (!missionStartedOnce) {
     missionStartedOnce = true;
     menuOverlay.classList.add('hidden');
-    const startLevel = gameMode === 'infinite' ? 4 : 1;
+    const startLevel = 1;
     const weakCat = skillTracker.getWeakestCategory()?.key || null;
     missionManager.prepareMission(startLevel, _playerBasePos, weakCat);
     missionManager.startCurrentMission();
@@ -1892,10 +1877,27 @@ function updateTPSCameraAndAvatar(deltaTime, isMoving, isSprinting) {
 
 // --- Əsas Oyun Dövrü ---
 const clock = new THREE.Clock();
+let _frameErrorReported = false;
 
 function animate() {
   requestAnimationFrame(animate);
+  try {
+    animateFrame();
+  } catch (err) {
+    // Bir kadrda gözlənilməz xəta oyunu dondurmasın; yalnız bir dəfə xəbərdarlıq ver
+    if (!_frameErrorReported) {
+      _frameErrorReported = true;
+      console.warn('[TrigSniper] Kadr xətası ötürüldü:', err);
+    }
+    try {
+      renderer.render(scene, camera);
+    } catch {
+      /* render də uğursuz olarsa növbəti kadrda yenidən cəhd */
+    }
+  }
+}
 
+function animateFrame() {
   const deltaTime = Math.min(0.05, clock.getDelta());
   if (!assetsReady || !world || !worldOctree || !bulletSystem) {
     skyDome.position.set(camera.position.x, 0, camera.position.z);

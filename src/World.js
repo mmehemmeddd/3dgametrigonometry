@@ -1452,36 +1452,6 @@ export class World {
     }
   }
 
-  /**
-   * Səhv atəşdən sonra səsə reaksiya verən ən yaxın düşməni həyəcanlandırır (4s əks-hücum).
-   */
-  triggerEnemyAlert(playerPos) {
-    if (this.proceduralTargets.length > 0) return false;
-    const candidates = this.targets.filter(
-      (t) => t.alive && t.missionId === this.activeMission && t.alertLaser
-    );
-    if (candidates.length === 0) return false;
-
-    let closest = null;
-    let bestDist = Infinity;
-    for (const t of candidates) {
-      t.hitMesh.getWorldPosition(this._aiTargetPos);
-      const d = this._aiTargetPos.distanceTo(playerPos);
-      if (!t.alertActive && d < bestDist) {
-        bestDist = d;
-        closest = t;
-      }
-    }
-
-    const picked = closest || candidates[0];
-    const wasActive = picked.alertActive;
-    picked.alertActive = true;
-    if (!wasActive) {
-      picked.alertTimer = 4.0;
-    }
-    return !wasActive;
-  }
-
   resetAlerts() {
     for (const t of this.targets) {
       t.alertActive = false;

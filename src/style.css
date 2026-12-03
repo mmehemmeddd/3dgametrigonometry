@@ -1996,42 +1996,6 @@ input:focus {
   -webkit-text-fill-color: transparent;
 }
 
-.mode-selector {
-  width: 100%;
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-  padding: 5px;
-  background: rgba(8, 6, 26, 0.58);
-  border: 1px solid rgba(165, 180, 252, 0.22);
-  border-radius: 12px;
-}
-
-.mode-pill {
-  padding: 10px 10px;
-  border-radius: 9px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.7px;
-  cursor: pointer;
-  transition: all 0.16s ease;
-}
-
-.mode-pill:hover {
-  color: var(--text-main);
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.mode-pill.active {
-  color: #09071a;
-  background: #00f5d4;
-  border-color: rgba(255, 255, 255, 0.35);
-  box-shadow: 0 0 18px rgba(0, 245, 212, 0.42);
-}
-
 #victory-overlay,
 #gameover-overlay {
   position: fixed;
