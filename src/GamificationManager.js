@@ -7,7 +7,7 @@
 export const RANKS = [
   { name: 'Əsgər', minXP: 0, color: '#adb5bd' },
   { name: 'Kəşfiyyatçı', minXP: 150, color: '#69db7c' },
-  { name: 'Snayper Ustası', minXP: 350, color: '#74c0fc' },
+  { name: 'Baş Snayper', minXP: 350, color: '#74c0fc' },
   { name: 'Baş Triqonometr', minXP: 650, color: '#ffd43b' },
 ];
 
@@ -78,11 +78,11 @@ export class GamificationManager {
   }
 
   getScoreMultiplier() {
-    return this.isHyperLaserActive() ? 2 : 1;
+    return this.isHyperLaserActive() ? 3 : 1;
   }
 
   /**
-   * Dəqiq atışda XP və Kombo artırır, rütbə və 2x Hiper-Lazer yoxlayır.
+   * Dəqiq atışda XP və Kombo artırır, rütbə və 3x Kombo / Hiper-Lazer yoxlayır.
    */
   recordAccurateHit(baseXP = 85) {
     const prevRankIdx = this.getCurrentRankIndex();
@@ -90,7 +90,7 @@ export class GamificationManager {
 
     this.streak += 1;
     const isNowHyper = this.isHyperLaserActive();
-    const mult = isNowHyper ? 2 : 1;
+    const mult = isNowHyper ? 3 : 1;
     const gainedXP = baseXP * mult;
 
     this.xp += gainedXP;
@@ -100,7 +100,7 @@ export class GamificationManager {
 
     if (!wasHyper && isNowHyper) {
       this.audio.playRankUp();
-      this.onToast?.('3 ARDICIL DƏQİQ ATIŞ! 2x HİPER-LAZER AKTİVDİR!');
+      this.onToast?.('3 ARDICIL DƏQİQ ATIŞ! 3x KOMBO · HİPER-LAZER AKTİVDİR!');
     }
 
     const newRankIdx = this.getCurrentRankIndex();

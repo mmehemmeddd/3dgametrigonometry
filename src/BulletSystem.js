@@ -12,9 +12,10 @@ export class BulletSystem {
 
     this.bulletCam = {
       active: false,
-      phase: 'idle', // 'flying' | 'impact'
+      phase: 'idle', // 'flying' | 'hitstop' | 'impact'
       progress: 0,
       duration: 1.2,
+      hitstopTimer: 0,
       impactTimer: 0,
       shakeIntensity: 0,
       startPos: new THREE.Vector3(),
@@ -23,6 +24,7 @@ export class BulletSystem {
       savedCamPos: new THREE.Vector3(),
       savedCamQuat: new THREE.Quaternion(),
       savedFov: 75,
+      onHitStopStart: null,
       onImpact: null,
       onFinish: null,
     };
@@ -137,6 +139,7 @@ export class BulletSystem {
     startPos,
     targetObj,
     camera,
+    onHitStopStart,
     onImpact,
     onFinish,
   }) {
@@ -151,6 +154,7 @@ export class BulletSystem {
 
     const dist = startPos.distanceTo(bc.targetPos);
     bc.duration = Math.max(1.05, Math.min(1.65, dist / 46));
+    bc.hitstopTimer = 0;
     bc.impactTimer = 0;
     bc.shakeIntensity = 0;
 
@@ -158,6 +162,7 @@ export class BulletSystem {
     bc.savedCamQuat.copy(camera.quaternion);
     bc.savedFov = camera.fov;
 
+    bc.onHitStopStart = onHitStopStart || null;
     bc.onImpact = onImpact;
     bc.onFinish = onFinish;
 
@@ -344,9 +349,37 @@ export class BulletSystem {
       }
 
       if (bc.progress >= 1) {
+        // 0.5 saniyəlik Hit-Stop (zaman donması) fazasına keçid
+        bc.phase = 'hitstop';
+        bc.hitstopTimer = 0.5;
+        this._tmpDir.subVectors(bc.targetPos, bc.startPos).normalize();
+        this.camBulletRoot.position.copy(bc.targetPos).addScaledVector(this._tmpDir, -0.26);
+        this.camBulletRoot.lookAt(bc.targetPos);
+        this.audio.playHitStopImpact();
+        bc.onHitStopStart?.();
+      }
+    } else if (bc.phase === 'hitstop') {
+      bc.hitstopTimer -= deltaTime;
+
+      // Təmas anında yaxınlaşmış donmuş kadr
+      this._tmpDir.subVectors(bc.targetPos, bc.startPos).normalize();
+      this._tmpRight.crossVectors(this._tmpDir, this._tmpUp).normalize();
+      camera.position
+        .copy(bc.targetPos)
+        .addScaledVector(this._tmpDir, -1.25)
+        .addScaledVector(this._tmpRight, 0.28)
+        .addScaledVector(this._tmpUp, 0.16);
+      camera.lookAt(bc.targetPos);
+
+      if (Math.abs(camera.fov - 38) > 0.2) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, 38, Math.min(1, deltaTime * 18));
+        camera.updateProjectionMatrix();
+      }
+
+      if (bc.hitstopTimer <= 0) {
         bc.phase = 'impact';
         bc.impactTimer = 0.78;
-        bc.shakeIntensity = 0.75;
+        bc.shakeIntensity = 0.78;
         this.camBulletRoot.visible = false;
 
         if (bc.onImpact) {

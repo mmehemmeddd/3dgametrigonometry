@@ -20,6 +20,8 @@ export class BallisticPanel {
     this.valYEl = document.getElementById('bp-val-y');
     this.valDEl = document.getElementById('bp-val-d');
     this.questionEl = document.getElementById('bp-question');
+    this.windRowEl = document.getElementById('bp-wind-row');
+    this.laserAssistEl = document.getElementById('bp-laser-assist');
     this.optionsEl = document.getElementById('bp-options');
     this.feedbackEl = document.getElementById('bp-feedback');
     this.barrelAngleEl = document.getElementById('bp-barrel-angle');
@@ -28,6 +30,8 @@ export class BallisticPanel {
     this.isOpen = false;
     this.currentTargetId = null;
     this.currentChallenge = null;
+    this.pendingStage2Context = null;
+    this.stage = 1;
     this.solvedCorrectly = false;
     this.hasSelectedAnswer = false;
     this.selectedOption = null;
@@ -106,6 +110,9 @@ export class BallisticPanel {
       unitCircleInfo = null,
       missionNumber = 1,
       fixedAngleDeg = null,
+      windInfo = null,
+      laserRangefinder = false,
+      trigMode = null,
     }
   ) {
     const isNewTarget = !this.isOpen || this.currentTargetId !== targetId;
@@ -125,8 +132,36 @@ export class BallisticPanel {
     this.valYEl.textContent = `${dispY.toFixed(1)} m`;
     this.valDEl.textContent = `${dispD.toFixed(1)} m`;
 
+    if (this.windRowEl) {
+      if (windInfo && windInfo.active) {
+        const w = windInfo.angleObj;
+        this.windRowEl.classList.remove('hidden');
+        this.windRowEl.innerHTML =
+          `KÜLƏK: <b>${windInfo.speed.toFixed(1)} m/s</b> · ` +
+          `<b>${w.quadrant} Rüb</b> (cos ${w.cosSign}, sin ${w.sinSign})`;
+      } else {
+        this.windRowEl.classList.add('hidden');
+      }
+    }
+
+    if (this.laserAssistEl) {
+      if (laserRangefinder) {
+        const tanV = (dispY / Math.max(0.1, dispX)).toFixed(2);
+        const sinV = (dispY / Math.max(0.1, dispD)).toFixed(2);
+        const cosV = (dispX / Math.max(0.1, dispD)).toFixed(2);
+        this.laserAssistEl.classList.remove('hidden');
+        this.laserAssistEl.innerHTML =
+          `AWM LAZER MƏSAFƏÖLÇƏN: ` +
+          `<b>sin θ=${sinV}</b> · <b>cos θ=${cosV}</b> · <b>tan θ=${tanV}</b>`;
+      } else {
+        this.laserAssistEl.classList.add('hidden');
+      }
+    }
+
     if (isNewTarget) {
       this.currentTargetId = targetId;
+      this.stage = 1;
+      this.pendingStage2Context = null;
       this.solvedCorrectly = false;
       this.hasSelectedAnswer = false;
       this.selectedOption = null;
@@ -142,6 +177,8 @@ export class BallisticPanel {
         unitCircleInfo,
         missionNumber,
         fixedAngleDeg,
+        windInfo,
+        trigMode,
       });
     }
   }
@@ -151,6 +188,8 @@ export class BallisticPanel {
     this.isOpen = false;
     this.currentTargetId = null;
     this.currentChallenge = null;
+    this.pendingStage2Context = null;
+    this.stage = 1;
     this.hasSelectedAnswer = false;
     this.selectedOption = null;
     this.solvedCorrectly = false;
@@ -166,10 +205,27 @@ export class BallisticPanel {
     unitCircleInfo,
     missionNumber = 1,
     fixedAngleDeg = null,
+    windInfo = null,
+    trigMode = null,
   }) {
     this.questionCounter += 1;
     const trueDeg = Math.round(angleDeg);
     const absDeg = Math.max(1, Math.round(Math.abs(angleDeg)));
+
+    // Missiya 2+ üçün Külək və ya Orbit Radianı (Mərhələ 2) hazırlanır
+    const needsRadianStage2 =
+      missionNumber >= 2 && ((windInfo && windInfo.active) || (targetType === 'orbit' && unitCircleInfo));
+    if (needsRadianStage2) {
+      const useOrbit = targetType === 'orbit' && unitCircleInfo;
+      const radTarget = useOrbit ? unitCircleInfo.snapped : windInfo.angleObj;
+      this.pendingStage2Context = {
+        radTarget,
+        sourceLabel: useOrbit ? 'Orbit hədəfi' : `Külək vektoru (${windInfo.speed.toFixed(1)} m/s)`,
+        trueDeg,
+      };
+    } else {
+      this.pendingStage2Context = null;
+    }
 
     let options = [];
 
@@ -186,136 +242,89 @@ export class BallisticPanel {
         angleDeg: deg,
         isCorrect: deg === fixedAngleDeg,
       }));
-    } else if (
-      (targetType === 'orbit' || (missionNumber === 4 && this.questionCounter % 3 === 0)) &&
-      unitCircleInfo
-    ) {
-      // Sual Tipi 3: 3D Vahid Çevrə Radarı — Rübə uyğun Radian seçimi (Missiya 3 və Missiya 4-ün 3-cü generatoru)
-      const targetItem = unitCircleInfo.snapped;
-      this.modeEl.textContent = `VAHİD ÇEVRƏ · ${targetItem.quadrant} RÜB`;
-      this.questionEl.innerHTML =
-        `Orbit hədəfi <b>${targetItem.quadrant} Rübdə</b> ` +
-        `(<b>cos ${targetItem.cosSign}, sin ${targetItem.sinSign}</b>, ≈ <b>${targetItem.deg}°</b>) yerləşir. ` +
-        `Düzgün <b>radian</b> dəyərini seçin:`;
-
-      // Digər rüblərdən oxşar istinad bucaqlı yanıldıcı radianlar seç
-      const otherQuadrants = UNIT_CIRCLE_ANGLES.filter(
-        (item) => item.radLabel !== targetItem.radLabel && item.quadrant !== targetItem.quadrant
-      );
-      const sameRef = otherQuadrants.filter(
-        (item) => item.deg % 90 === targetItem.deg % 90
-      );
-      const distractors = [...sameRef];
-      for (const item of otherQuadrants) {
-        if (distractors.length >= 3) break;
-        if (!distractors.includes(item)) distractors.push(item);
-      }
-
-      const wrongAngles = [30, 45, 60];
-      options = [
-        {
-          label: `${targetItem.radLabel} rad`,
-          angleDeg: trueDeg,
-          isCorrect: true,
-        },
-        ...distractors.slice(0, 3).map((d, idx) => ({
-          label: `${d.radLabel} rad`,
-          angleDeg:
-            Math.abs(wrongAngles[idx] - absDeg) >= 6 ? wrongAngles[idx] : trueDeg + 22,
-          isCorrect: false,
-        })),
-      ];
-
-      for (let i = options.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [options[i], options[j]] = [options[j], options[i]];
-      }
+    } else if (missionNumber === 3 && targetType === 'orbit' && unitCircleInfo && !windInfo?.active) {
+      options = this._buildRadianOptions(unitCircleInfo.snapped, 'Orbit hədəfi', trueDeg);
     } else {
       const useRatioMode =
-        missionNumber === 2 || targetType === 'towerRadar'
+        missionNumber === 2 || missionNumber === 4 || targetType === 'towerRadar'
           ? true
-          : missionNumber === 4
-            ? this.questionCounter % 2 === 0
-            : this.questionCounter % 2 === 0;
+          : this.questionCounter % 2 === 0;
 
       if (!useRatioMode) {
-      // Sual Tipi 1: Yüksəliş bucağı (θ) seçimi
-      this.modeEl.textContent = 'YÜKSƏLİŞ BUCAĞI (θ)';
-      this.questionEl.innerHTML =
-        `Katetlər <b>x = ${horizDist.toFixed(1)} m</b>, <b>y = ${absHeight.toFixed(1)} m</b> verilmişdir. ` +
-        `Hədəfi vurmaq üçün düzgün <b>θ</b> bucağını seçin:`;
-
-      const pool = [5, 12, 18, 25, 30, 38, 45, 53, 60];
-      const distractors = [];
-      for (const cand of pool) {
-        if (Math.abs(cand - absDeg) >= 6 && distractors.length < 3) {
-          distractors.push(cand);
-        }
-      }
-      // Hər ehtimala qarşı 3 fərqli yanıldıcı bucaq təminatı
-      let fallback = 15;
-      while (distractors.length < 3) {
-        if (Math.abs(fallback - absDeg) >= 5 && !distractors.includes(fallback)) {
-          distractors.push(fallback);
-        }
-        fallback += 12;
-      }
-
-      const sign = angleDeg < 0 ? -1 : 1;
-      options = [
-        {
-          label: `θ = ${trueDeg}°`,
-          angleDeg: trueDeg,
-          isCorrect: true,
-        },
-        ...distractors.map((d) => ({
-          label: `θ = ${sign * d}°`,
-          angleDeg: sign * d,
-          isCorrect: false,
-        })),
-      ];
-      options.sort((a, b) => a.angleDeg - b.angleDeg);
-    } else {
-      // Sual Tipi 2: Triqonometrik nisbət (sin θ, cos θ, tan θ) seçimi
-      this.modeEl.textContent = 'TRİQONOMETRİK NİSBƏT';
-      const variant = this.questionCounter % 3;
-      const sinVal = (absHeight / Math.max(0.1, hypDist)).toFixed(2);
-      const cosVal = (horizDist / Math.max(0.1, hypDist)).toFixed(2);
-      const tanVal = (absHeight / Math.max(0.1, horizDist)).toFixed(2);
-
-      if (variant === 0) {
+        // Sual Tipi 1: Yüksəliş bucağı (θ) seçimi
+        this.modeEl.textContent = needsRadianStage2 ? 'ADDIM 1/2 · YÜKSƏLİŞ (θ)' : 'YÜKSƏLİŞ BUCAĞI (θ)';
         this.questionEl.innerHTML =
-          `Hündürlük <b>y = ${absHeight.toFixed(1)} m</b> və Hipotenuz <b>d = ${hypDist.toFixed(1)} m</b> üçün ` +
-          `<b>sin θ</b> nisbəti hansıdır?`;
+          `Katetlər <b>x = ${horizDist.toFixed(1)} m</b>, <b>y = ${absHeight.toFixed(1)} m</b> verilmişdir. ` +
+          `Hədəfi vurmaq üçün düzgün <b>θ</b> bucağını seçin:`;
+
+        const pool = [5, 12, 18, 25, 30, 38, 45, 53, 60];
+        const distractors = [];
+        for (const cand of pool) {
+          if (Math.abs(cand - absDeg) >= 6 && distractors.length < 3) {
+            distractors.push(cand);
+          }
+        }
+        let fallback = 15;
+        while (distractors.length < 3) {
+          if (Math.abs(fallback - absDeg) >= 5 && !distractors.includes(fallback)) {
+            distractors.push(fallback);
+          }
+          fallback += 12;
+        }
+
+        const sign = angleDeg < 0 ? -1 : 1;
         options = [
-          { label: `sin θ = y/d (${sinVal})`, angleDeg: trueDeg, isCorrect: true },
-          { label: `cos θ = y/d (${sinVal})`, angleDeg: 30, isCorrect: false },
-          { label: `tan θ = x/y`, angleDeg: 45, isCorrect: false },
-          { label: `sin θ = x/d (${cosVal})`, angleDeg: 60, isCorrect: false },
+          { label: `θ = ${trueDeg}°`, angleDeg: trueDeg, isCorrect: true },
+          ...distractors.map((d) => ({
+            label: `θ = ${sign * d}°`,
+            angleDeg: sign * d,
+            isCorrect: false,
+          })),
         ];
-      } else if (variant === 1) {
-        this.questionEl.innerHTML =
-          `Üfüqi <b>x = ${horizDist.toFixed(1)} m</b> və Hipotenuz <b>d = ${hypDist.toFixed(1)} m</b> üçün ` +
-          `<b>cos θ</b> nisbəti hansıdır?`;
-        options = [
-          { label: `cos θ = x/d (${cosVal})`, angleDeg: trueDeg, isCorrect: true },
-          { label: `sin θ = x/d (${cosVal})`, angleDeg: 45, isCorrect: false },
-          { label: `tan θ = d/x`, angleDeg: 30, isCorrect: false },
-          { label: `cos θ = y/d (${sinVal})`, angleDeg: 60, isCorrect: false },
-        ];
+        options.sort((a, b) => a.angleDeg - b.angleDeg);
       } else {
-        this.questionEl.innerHTML =
-          `Hündürlük <b>y = ${absHeight.toFixed(1)} m</b> və Üfüqi <b>x = ${horizDist.toFixed(1)} m</b> üçün ` +
-          `<b>tan θ</b> nisbəti hansıdır?`;
-        options = [
-          { label: `tan θ = y/x (${tanVal})`, angleDeg: trueDeg, isCorrect: true },
-          { label: `tan θ = x/y`, angleDeg: 60, isCorrect: false },
-          { label: `sin θ = y/x`, angleDeg: 30, isCorrect: false },
-          { label: `cos θ = x/y`, angleDeg: 45, isCorrect: false },
-        ];
-      }
+        // Sual Tipi 2: Triqonometrik nisbət (sin θ, cos θ, tan θ) — Boss qalxanları üçün dəqiq rejim
+        const modeTitle = trigMode ? `BOSS QALXANI (${trigMode.toUpperCase()} θ)` : 'TRİQONOMETRİK NİSBƏT';
+        this.modeEl.textContent = needsRadianStage2 ? `ADDIM 1/2 · ${modeTitle}` : modeTitle;
 
-      // Variantları qarışdır
+        const variant =
+          trigMode === 'sin' ? 0 : trigMode === 'cos' ? 1 : trigMode === 'tan' ? 2 : this.questionCounter % 3;
+        const sinVal = (absHeight / Math.max(0.1, hypDist)).toFixed(2);
+        const cosVal = (horizDist / Math.max(0.1, hypDist)).toFixed(2);
+        const tanVal = (absHeight / Math.max(0.1, horizDist)).toFixed(2);
+
+        if (variant === 0) {
+          this.questionEl.innerHTML =
+            `Hündürlük <b>y = ${absHeight.toFixed(1)} m</b> və Hipotenuz <b>d = ${hypDist.toFixed(1)} m</b> üçün ` +
+            `<b>sin θ</b> nisbəti hansıdır?`;
+          options = [
+            { label: `sin θ = y/d (${sinVal})`, angleDeg: trueDeg, isCorrect: true },
+            { label: `cos θ = y/d (${sinVal})`, angleDeg: 30, isCorrect: false },
+            { label: `tan θ = x/y`, angleDeg: 45, isCorrect: false },
+            { label: `sin θ = x/d (${cosVal})`, angleDeg: 60, isCorrect: false },
+          ];
+        } else if (variant === 1) {
+          this.questionEl.innerHTML =
+            `Üfüqi <b>x = ${horizDist.toFixed(1)} m</b> və Hipotenuz <b>d = ${hypDist.toFixed(1)} m</b> üçün ` +
+            `<b>cos θ</b> nisbəti hansıdır?`;
+          options = [
+            { label: `cos θ = x/d (${cosVal})`, angleDeg: trueDeg, isCorrect: true },
+            { label: `sin θ = x/d (${cosVal})`, angleDeg: 45, isCorrect: false },
+            { label: `tan θ = d/x`, angleDeg: 30, isCorrect: false },
+            { label: `cos θ = y/d (${sinVal})`, angleDeg: 60, isCorrect: false },
+          ];
+        } else {
+          this.questionEl.innerHTML =
+            `Hündürlük <b>y = ${absHeight.toFixed(1)} m</b> və Üfüqi <b>x = ${horizDist.toFixed(1)} m</b> üçün ` +
+            `<b>tan θ</b> nisbəti hansıdır?`;
+          options = [
+            { label: `tan θ = y/x (${tanVal})`, angleDeg: trueDeg, isCorrect: true },
+            { label: `tan θ = x/y`, angleDeg: 60, isCorrect: false },
+            { label: `sin θ = y/x`, angleDeg: 30, isCorrect: false },
+            { label: `cos θ = x/y`, angleDeg: 45, isCorrect: false },
+          ];
+        }
+
         for (let i = options.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
           [options[i], options[j]] = [options[j], options[i]];
@@ -327,6 +336,40 @@ export class BallisticPanel {
     this._renderOptions();
     this.feedbackEl.className = 'bp-feedback';
     this.feedbackEl.innerHTML = 'Seçim üçün <b>[1–4]</b> sıxın və ya <b>[Tab]</b> ilə klikləyin';
+  }
+
+  _buildRadianOptions(targetItem, sourceLabel, trueDeg) {
+    this.modeEl.textContent = `ADDIM 2/2 · VAHİD ÇEVRƏ (${targetItem.quadrant} RÜB)`;
+    this.questionEl.innerHTML =
+      `${sourceLabel} <b>${targetItem.quadrant} Rübdə</b> ` +
+      `(<b>cos ${targetItem.cosSign}, sin ${targetItem.sinSign}</b>, ≈ <b>${targetItem.deg}°</b>) yönəlir. ` +
+      `Düzgün <b>radian</b> dəyərini seçin:`;
+
+    const otherQuadrants = UNIT_CIRCLE_ANGLES.filter(
+      (item) => item.radLabel !== targetItem.radLabel && item.quadrant !== targetItem.quadrant
+    );
+    const sameRef = otherQuadrants.filter((item) => item.deg % 90 === targetItem.deg % 90);
+    const distractors = [...sameRef];
+    for (const item of otherQuadrants) {
+      if (distractors.length >= 3) break;
+      if (!distractors.includes(item)) distractors.push(item);
+    }
+
+    const wrongAngles = [30, 45, 60];
+    const options = [
+      { label: `${targetItem.radLabel} rad`, angleDeg: trueDeg, isCorrect: true },
+      ...distractors.slice(0, 3).map((d, idx) => ({
+        label: `${d.radLabel} rad`,
+        angleDeg: Math.abs(wrongAngles[idx] - Math.abs(trueDeg)) >= 6 ? wrongAngles[idx] : trueDeg + 22,
+        isCorrect: false,
+      })),
+    ];
+
+    for (let i = options.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [options[i], options[j]] = [options[j], options[i]];
+    }
+    return options;
   }
 
   _renderOptions() {
@@ -350,10 +393,6 @@ export class BallisticPanel {
     if (!opt) return false;
 
     this.selectedAngleDeg = opt.angleDeg;
-    this.hasSelectedAnswer = true;
-    this.selectedOption = opt;
-    this.solvedCorrectly = Boolean(opt.isCorrect);
-    this.onSelectAngle(opt.angleDeg, opt.isCorrect);
 
     const buttons = this.optionsEl.querySelectorAll('.bp-opt-btn');
     buttons.forEach((b, i) => {
@@ -365,9 +404,33 @@ export class BallisticPanel {
 
     if (opt.isCorrect) {
       this.audio.playLockConfirmed();
+
+      // Əgər Mərhələ 1 yeni həll olundusa və Mərhələ 2 (Külək / Orbit Radianı) gözləyirsə:
+      if (this.stage === 1 && this.pendingStage2Context) {
+        const ctx = this.pendingStage2Context;
+        this.stage = 2;
+        this.hasSelectedAnswer = false;
+        this.solvedCorrectly = false;
+        this.onSelectAngle(opt.angleDeg, false);
+        const radOptions = this._buildRadianOptions(ctx.radTarget, ctx.sourceLabel, ctx.trueDeg);
+        this.currentChallenge = { options: radOptions };
+        this._renderOptions();
+        this.feedbackEl.className = 'bp-feedback ok';
+        this.feedbackEl.textContent = `ADDIM 1 DÜZGÜN! İndi Radian istiqamətini seçin [1–4]!`;
+        return true;
+      }
+
+      this.hasSelectedAnswer = true;
+      this.selectedOption = opt;
+      this.solvedCorrectly = true;
+      this.onSelectAngle(opt.angleDeg, true);
       this.feedbackEl.className = 'bp-feedback ok';
-      this.feedbackEl.textContent = `DÜZGÜN! Lülə ${opt.angleDeg}° oldu — atəş açın!`;
+      this.feedbackEl.textContent = `DÜZGÜN! Lülə ${opt.angleDeg}° oldu — ATƏŞ AÇIN!`;
     } else {
+      this.hasSelectedAnswer = true;
+      this.selectedOption = opt;
+      this.solvedCorrectly = false;
+      this.onSelectAngle(opt.angleDeg, false);
       this.audio.playDryFire();
       this.feedbackEl.className = 'bp-feedback err';
       this.feedbackEl.textContent = `YANLIŞ (${opt.angleDeg}°) — Yenidən seçin və ya sınayın!`;

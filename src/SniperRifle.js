@@ -23,6 +23,7 @@ export class SniperRifle {
     this.breathPhase = 0;
     this.targetElevationDeg = 0;
     this.currentElevationDeg = 0;
+    this.tpsMounted = false;
     this._targetPos = new THREE.Vector3();
 
     this._buildModel();
@@ -334,7 +335,18 @@ export class SniperRifle {
       }
     }
 
-    // Hədəf mövqeyi: Hip-fire -> ADS arası keçid
+    // Hədəf mövqeyi: Hip-fire -> ADS arası keçid (TPS rejimində PlayerAvatar silahı özü idarə edir)
+    this.currentElevationDeg = THREE.MathUtils.lerp(
+      this.currentElevationDeg,
+      this.targetElevationDeg,
+      Math.min(1, delta * 9)
+    );
+
+    if (this.tpsMounted) {
+      this.rifleGroup.visible = adsFactor < 0.85;
+      return;
+    }
+
     this._targetPos.lerpVectors(
       this.hipPosition,
       this.adsPosition,
@@ -354,11 +366,6 @@ export class SniperRifle {
       this._targetPos.z + this.recoilZ
     );
 
-    this.currentElevationDeg = THREE.MathUtils.lerp(
-      this.currentElevationDeg,
-      this.targetElevationDeg,
-      Math.min(1, delta * 9)
-    );
     const ballisticPitchRad = THREE.MathUtils.degToRad(this.currentElevationDeg);
 
     this.rifleGroup.rotation.set(

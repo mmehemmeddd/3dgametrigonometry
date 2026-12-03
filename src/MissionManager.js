@@ -60,19 +60,19 @@ export const MISSIONS = [
   },
   {
     id: 4,
-    name: 'MİSSİYA 4 · BOSS DÖYÜŞÜ',
-    objective: 'Komanda Dirijablının 3 generatorunu vaxt bitmədən məhv edin',
+    name: 'MİSSİYA 4 · EPİK BOSS DÖYÜŞÜ',
+    objective: 'Zirehli Komanda Kreyserinin 3 enerji qalxanını (sin, cos, tan) 60 saniyədə məhv edin',
     reminder:
-      'Nəhəng Dirijablın 3 generatorunu ardıcıl məhv etmək üçün tan θ = y / x, sin θ = y / d və radian hesablamalarını tətbiq edin!',
+      'Komanda Kreyserinin sin θ, cos θ və tan θ enerji qalxanlarını və külək vektorunu 60 saniyə ərzində ardıcıl məhv edin!',
     svg: `
       <svg viewBox="0 0 240 84" class="mb-svg" aria-hidden="true">
         <ellipse cx="120" cy="36" rx="68" ry="20" fill="rgba(201,42,42,0.22)" stroke="#ff6b6b" stroke-width="2"/>
         <circle cx="174" cy="42" r="5" fill="#00e5ff"/>
         <circle cx="120" cy="58" r="5" fill="#ff4d4f"/>
         <circle cx="68" cy="42" r="5" fill="#ff922b"/>
-        <text x="120" y="78" fill="#ffd43b" font-size="10" text-anchor="middle" font-family="Consolas">3 ENERJİ GENERATORU · VAXT LİMİTİ: 90s</text>
+        <text x="120" y="78" fill="#ffd43b" font-size="10" text-anchor="middle" font-family="Consolas">SIN / COS / TAN QALXANLARI · LİMİT: 60s</text>
       </svg>`,
-    timeLimit: 90,
+    timeLimit: 60,
   },
 ];
 
@@ -82,7 +82,7 @@ export class MissionManager {
     this.currentMission = 1;
     this.isBriefingOpen = true;
     this.isFinished = false;
-    this.bossTimeLeft = 90;
+    this.bossTimeLeft = 60;
 
     // HUD & Overlay DOM
     this.hudTitleEl = document.getElementById('hud-mission-title');
@@ -123,8 +123,8 @@ export class MissionManager {
       this.briefBtnEl.textContent = 'YENİDƏN BAŞLA (MİSSİYA 1)';
     } else if (customState === 'timeout') {
       this.briefBadgeEl.textContent = 'VAXT BİTDİ · MİSSİYA 4';
-      this.briefTitleEl.textContent = 'KOMANDA DİRİJABLI QAÇDI!';
-      this.briefObjEl.textContent = '90 saniyə ərzində 3 generatorun hamısı məhv edilmədi.';
+      this.briefTitleEl.textContent = 'KOMANDA KREYSERİ QAÇDI!';
+      this.briefObjEl.textContent = '60 saniyə ərzində 3 enerji qalxanının hamısı məhv edilmədi.';
       this.briefDiagramEl.innerHTML = cfg.svg;
       this.briefReminderEl.textContent = cfg.reminder;
       this.briefBtnEl.textContent = 'MİSSİYA 4-Ü TƏKRARLA';

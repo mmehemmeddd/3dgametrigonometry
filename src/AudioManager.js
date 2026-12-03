@@ -154,14 +154,15 @@ export class AudioManager {
   }
 
   /**
-   * Hərəkət sürətinə və hündürlüyə görə küləyin intensivliyini tənzimləyir
+   * Hərəkət sürətinə və aktiv missiya küləyinə görə külək vıyıltısını tənzimləyir
    */
-  setWindIntensity(speedRatio) {
+  setWindIntensity(speedRatio, windStrength = 0) {
     if (!this.ctx || !this.windGain || !this.windFilter) return;
     const clamped = Math.max(0, Math.min(1, speedRatio));
+    const wind = Math.max(0, Math.min(1, windStrength));
     const now = this.ctx.currentTime;
-    this.windGain.gain.setTargetAtTime(0.07 + clamped * 0.08, now, 0.25);
-    this.windFilter.frequency.setTargetAtTime(300 + clamped * 320, now, 0.25);
+    this.windGain.gain.setTargetAtTime(0.06 + clamped * 0.06 + wind * 0.14, now, 0.25);
+    this.windFilter.frequency.setTargetAtTime(280 + clamped * 260 + wind * 520, now, 0.25);
   }
 
   /**
@@ -226,8 +227,35 @@ export class AudioManager {
     bodyNoise.start(now);
     bodyNoise.stop(now + 0.55);
 
-    // 4. Snayper çaxmağının (bolt-action) mexaniki səsi
+    // 4. Snayper çaxmağının (bolt-action) mexaniki səsi və boş giliz düşməsi
     setTimeout(() => this.playBoltCycle(), 360);
+    setTimeout(() => this.playShellDrop(), 640);
+  }
+
+  /**
+   * Mis gilizinin yerə düşmə səsi (tink-tink)
+   */
+  playShellDrop() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const bounces = [0, 0.095, 0.165];
+    const freqs = [3680, 4120, 4420];
+    bounces.forEach((off, i) => {
+      const t = now + off;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freqs[i], t);
+      osc.frequency.exponentialRampToValueAtTime(freqs[i] * 0.88, t + 0.055);
+      const amp = 0.065 / (i + 1);
+      gain.gain.setValueAtTime(amp, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      gain.connect(this.reverbNode);
+      osc.start(t);
+      osc.stop(t + 0.065);
+    });
   }
 
   /**
@@ -607,6 +635,152 @@ export class AudioManager {
       gain.connect(this.masterGain);
       osc.start(t);
       osc.stop(t + 0.15);
+    });
+  }
+
+  /**
+   * Düşmən lazer nişangahı kilid xəbərdarlığı
+   */
+  playEnemyLockBeep() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(920, now);
+    osc.frequency.exponentialRampToValueAtTime(1240, now + 0.07);
+    gain.gain.setValueAtTime(0.075, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.095);
+  }
+
+  /**
+   * Düşmən əks-atəşi və oyunçuya zərbə dəymə səsi
+   */
+  playEnemyShot() {
+    if (!this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1600, now);
+    filter.frequency.exponentialRampToValueAtTime(340, now + 0.18);
+    filter.Q.setValueAtTime(1.4, now);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.32, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    src.start(now);
+    src.stop(now + 0.24);
+  }
+
+  playPlayerHit() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(36, now + 0.2);
+    gain.gain.setValueAtTime(0.42, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.25);
+    this.playHeartbeat(1.1);
+  }
+
+  /**
+   * Yaralandıqda eşidilən ürək döyüntüsü (lub-dub)
+   */
+  playHeartbeat(intensity = 1.0) {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const amp = Math.min(0.45, 0.24 * intensity);
+    [0, 0.17].forEach((offset, idx) => {
+      const t = now + offset;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(idx === 0 ? 64 : 52, t);
+      osc.frequency.exponentialRampToValueAtTime(28, t + 0.12);
+      gain.gain.setValueAtTime(idx === 0 ? amp : amp * 0.72, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.15);
+    });
+  }
+
+  /**
+   * Bullet Cam 0.5s Hit-Stop (zaman donması) sub-bass zərbəsi
+   */
+  playHitStopImpact() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(125, now);
+    osc.frequency.exponentialRampToValueAtTime(24, now + 0.45);
+    gain.gain.setValueAtTime(0.48, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.5);
+  }
+
+  /**
+   * "Headshot / Dəqiq Hesablama!" Kill-banner zəngi
+   */
+  playHeadshotBanner() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    [880, 1318.5].forEach((freq, i) => {
+      const t = now + i * 0.06;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.15, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.2);
+    });
+  }
+
+  /**
+   * Arsenal mağazasından alış / təchizat səsi
+   */
+  playPurchase() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    [587.33, 880, 1174.66].forEach((freq, i) => {
+      const t = now + i * 0.055;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.12, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.16);
     });
   }
 }

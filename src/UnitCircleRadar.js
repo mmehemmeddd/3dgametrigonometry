@@ -203,7 +203,30 @@ export class UnitCircleRadar {
     this.pointerDot = new THREE.Mesh(dotGeo, dotMat);
     this.pointerDot.visible = false;
 
-    this.group.add(this.pointerLine, this.pointerDot);
+    // Külək Vektoru oxu (Missiya 2+ üçün Vahid Çevrə üzərində istiqamət)
+    const windGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0.06, 0),
+      new THREE.Vector3(this.radius * 0.85, 0.06, 0),
+    ]);
+    const windMat = new THREE.LineBasicMaterial({
+      color: 0x38d9a9,
+      transparent: true,
+      opacity: 0.95,
+      toneMapped: false,
+    });
+    this.windLine = new THREE.Line(windGeo, windMat);
+    this.windLine.visible = false;
+
+    const windHeadGeo = new THREE.ConeGeometry(0.16, 0.42, 10);
+    windHeadGeo.rotateX(Math.PI / 2);
+    const windHeadMat = new THREE.MeshBasicMaterial({
+      color: 0x38d9a9,
+      toneMapped: false,
+    });
+    this.windHead = new THREE.Mesh(windHeadGeo, windHeadMat);
+    this.windHead.visible = false;
+
+    this.group.add(this.pointerLine, this.pointerDot, this.windLine, this.windHead);
   }
 
   /**
@@ -235,11 +258,32 @@ export class UnitCircleRadar {
     };
   }
 
-  update(playerBasePos, activeTargetPos = null, elapsedTime = 0) {
+  update(playerBasePos, activeTargetPos = null, elapsedTime = 0, windInfo = null) {
     this.group.position.set(playerBasePos.x, playerBasePos.y + 0.06, playerBasePos.z);
 
     // Xarici halqanın yüngül nəfəs parıltısı
     this.outerRing.material.opacity = 0.36 + 0.14 * Math.sin(elapsedTime * 2.5);
+
+    if (windInfo && windInfo.active) {
+      const wr = THREE.MathUtils.degToRad(windInfo.angleObj.deg);
+      const wx = Math.cos(wr) * (this.radius * 0.88);
+      const wz = -Math.sin(wr) * (this.radius * 0.88);
+      const wAttr = this.windLine.geometry.attributes.position;
+      wAttr.setXYZ(1, wx, 0.06, wz);
+      wAttr.needsUpdate = true;
+
+      this.windHead.position.set(wx, 0.08, wz);
+      this.windHead.lookAt(
+        this.group.position.x + wx * 1.3,
+        this.group.position.y + 0.08,
+        this.group.position.z + wz * 1.3
+      );
+      this.windLine.visible = true;
+      this.windHead.visible = true;
+    } else {
+      this.windLine.visible = false;
+      this.windHead.visible = false;
+    }
 
     if (activeTargetPos) {
       const dx = activeTargetPos.x - playerBasePos.x;

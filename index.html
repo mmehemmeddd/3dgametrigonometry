@@ -3,11 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>3D Snayper Arena — Vite &amp; Three.js FPS</title>
+    <title>TrigSniper 3D — Taktiki Snayper Triqonometriya Oyunu</title>
   </head>
   <body>
     <div id="app">
-      <!-- PUBG 8x Peşəkar Snayper Dürbünü Qatmanı -->
+      <!-- Zərbə / Qan Vinyeti (Düşmən əks-hücumunda qırmızı parlayır) -->
+      <div id="damage-vignette"></div>
+
+      <!-- PUBG 8x / 15x Termal Snayper Dürbünü Qatmanı -->
       <div id="scope-overlay" class="hidden">
         <div class="scope-vignette"></div>
         <div class="scope-ring">
@@ -111,9 +114,9 @@
           <div class="scope-center-dot"></div>
 
           <div class="scope-readout-top">
-            <span>8x SNAYPER DÜRBÜNÜ</span>
+            <span id="scope-type-label">8x SNAYPER DÜRBÜNÜ</span>
             <span class="slowmo-badge">SLOW-MOTION AKTİV</span>
-            <span id="scope-hyper-tag" class="hyper-tag hidden">2x HİPER-LAZER AKTİV</span>
+            <span id="scope-hyper-tag" class="hyper-tag hidden">3x KOMBO · HİPER-LAZER</span>
           </div>
 
           <div id="scope-lock-status" class="scope-lock-status">HƏDƏF AXTARILIR</div>
@@ -145,7 +148,13 @@
 
       <!-- Canlı Oyun HUD Paneli -->
       <div id="hud" class="hidden">
-        <div class="hud-top-left">
+        <!-- PUBG Tərzi Dairəvi Taktiki Mini-Xəritə (Sol Yuxarı) -->
+        <div id="minimap-wrap">
+          <canvas id="minimap-canvas" width="164" height="164"></canvas>
+          <div class="minimap-caption">TAKTİKİ RADAR</div>
+        </div>
+
+        <div class="hud-top-left hud-with-minimap">
           <div class="hud-card">
             <span class="hud-label">XAL</span>
             <span id="hud-score" class="hud-value">0</span>
@@ -157,6 +166,18 @@
           <div class="hud-card">
             <span class="hud-label">QALAN HƏDƏF</span>
             <span id="hud-targets" class="hud-value">3 / 3</span>
+          </div>
+          <div class="hud-card vitals-card">
+            <div class="vital-row">
+              <span class="hud-label">CAN</span>
+              <span id="hud-hp-val" class="vital-num">100 HP</span>
+            </div>
+            <div class="vital-track"><div id="hud-hp-fill" class="vital-fill" style="width:100%"></div></div>
+            <div class="vital-row">
+              <span class="hud-label">ZİREH</span>
+              <span id="hud-armor-val" class="vital-num armor">50 ZİREH</span>
+            </div>
+            <div class="vital-track"><div id="hud-armor-fill" class="vital-fill armor" style="width:50%"></div></div>
           </div>
         </div>
 
@@ -177,7 +198,7 @@
             <span class="hud-label">KOMBO (STREAK)</span>
             <div class="streak-row">
               <span id="hud-streak" class="hud-value">0 / 3</span>
-              <span id="hud-hyper-badge" class="hyper-tag hidden">2x HİPER-LAZER</span>
+              <span id="hud-hyper-badge" class="hyper-tag hidden">3x KOMBO</span>
             </div>
           </div>
 
@@ -194,6 +215,11 @@
             <span>[H] DÜSTUR İPUCU</span>
             <small>-50 XP</small>
           </button>
+
+          <button id="arsenal-open-btn" type="button" class="hint-btn arsenal-hud-btn">
+            <span>[B] ARSENAL</span>
+            <small>SİLAH &amp; ZİREH</small>
+          </button>
         </div>
 
         <div class="hud-top-right">
@@ -202,13 +228,29 @@
             <span id="hud-trig" class="hud-value mono">-- m | --°</span>
           </div>
           <div class="hud-card">
-            <span class="hud-label">KÜLƏK / SƏS</span>
+            <span class="hud-label">KÜLƏK VEKTORU</span>
+            <span id="hud-wind-val" class="hud-value mono">0.0 m/s (Sakit)</span>
+          </div>
+          <div class="hud-card">
+            <span class="hud-label">SƏS</span>
             <span id="hud-audio" class="hud-value">Açıq (M)</span>
           </div>
           <div class="hud-card">
             <span class="hud-label">KADR (FPS)</span>
             <span id="hud-fps" class="hud-value">60</span>
           </div>
+        </div>
+
+        <!-- Düşmən AI Həyəcan / Sığınacaq Bildirişi -->
+        <div id="ai-alert-banner" class="hidden">
+          <span class="ai-dot"></span>
+          <span id="ai-alert-text">DÜŞMƏN SİZİ HƏDƏF ALDI! 4.0s</span>
+        </div>
+
+        <!-- Headshot / Dəqiq Hesablama Kill-Banneri -->
+        <div id="kill-banner" class="hidden">
+          <div class="kb-kicker">HEADSHOT · DƏQİQ HESABLAMA!</div>
+          <div id="kill-banner-sub" class="kb-sub">+300 XAL · +255 XP</div>
         </div>
 
         <div id="toast-feed"></div>
@@ -303,6 +345,9 @@
             </div>
           </div>
 
+          <div id="bp-wind-row" class="bp-extra-row wind hidden"></div>
+          <div id="bp-laser-assist" class="bp-extra-row laser hidden"></div>
+
           <div id="bp-question" class="bp-question">
             Düzgün yüksəliş bucağını (θ) seçin:
           </div>
@@ -336,9 +381,49 @@
           </div>
         </aside>
 
+        <!-- PUBG Arsenal / Silah Mağazası ([B] düyməsi) -->
+        <div id="arsenal-modal" class="hidden" aria-label="Arsenal və Təchizat">
+          <div class="arsenal-card">
+            <div class="arsenal-head">
+              <div>
+                <div class="menu-badge">TAKTİKİ İNVENTAR · SİLAH MAĞAZASI</div>
+                <h2>ARSENAL &amp; ZİREH TƏKMİLLƏŞDİRMƏSİ</h2>
+              </div>
+              <div class="arsenal-xp-pill">
+                <span>MÖVCUD XP:</span>
+                <strong id="arsenal-xp-val">0 XP</strong>
+              </div>
+              <button id="arsenal-close-btn" type="button" class="modal-close-btn">✕ Bağla [B]</button>
+            </div>
+
+            <div class="arsenal-grid">
+              <div class="arsenal-item">
+                <div class="ai-tag">STANDART SİLAH</div>
+                <h3>M24 Standart</h3>
+                <p>8x Optik Dürbün, 5 gülləlik daraq və klassik ballistik nişangah.</p>
+                <button id="buy-m24-btn" type="button" class="arsenal-buy-btn">TƏCHİZ EDİLİB ✓</button>
+              </div>
+
+              <div class="arsenal-item featured">
+                <div class="ai-tag gold">ELİT SNAYPER</div>
+                <h3>AWM Hiper-Snayper</h3>
+                <p>15x Termal Dürbün (düşmənləri divar arxasından işıqlandırır) + Lazer Məsafəölçən.</p>
+                <button id="buy-awm-btn" type="button" class="arsenal-buy-btn gold">AÇ (150 XP)</button>
+              </div>
+
+              <div class="arsenal-item armor">
+                <div class="ai-tag armor">MÜDAFİƏ DƏSTİ</div>
+                <h3>Zireh Dəsti (Level 3 Vest)</h3>
+                <p>Canı 100 HP-yə, Zirehi 100-ə və bütün Enerji Qalxanlarını tam bərpa edir.</p>
+                <button id="buy-vest-btn" type="button" class="arsenal-buy-btn armor">AL VƏ BƏRPA ET (100 XP)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="hud-bottom-right">
           <div class="ammo-panel">
-            <div class="ammo-title">SNAYPER M-24 · 7.62mm</div>
+            <div id="hud-weapon-title" class="ammo-title">M24 STANDART · 7.62mm</div>
             <div class="ammo-count">
               <span id="hud-ammo">5</span>
               <span class="ammo-sep">/</span>
@@ -356,6 +441,7 @@
             <span><b>Sol Klik</b> Atəş</span>
             <span><b>Sağ Klik / E</b> 8x Dürbün</span>
             <span><b>1–4</b> Ballistik Cavab</span>
+            <span><b>B</b> Arsenal</span>
             <span><b>H</b> İpucu (-50 XP)</span>
             <span><b>R</b> Daraq</span>
           </div>
@@ -365,24 +451,24 @@
       <!-- Başlanğıc / Pauza Menyusu -->
       <div id="menu-overlay">
         <div class="menu-card">
-          <div class="menu-badge">THREE.JS OCTREE &amp; CAPSULE FİZİKASI</div>
-          <h1>3D SNAYPER ARENA</h1>
+          <div class="menu-badge">TRİGSNİPER 3D v2.0 · TAKTİKİ AI · ARSENAL &amp; RADAR</div>
+          <h1>TrigSniper 3D v2.0</h1>
           <p class="menu-desc">
-            PUBG Hərbi Təlim Poliqonu: 4 müşahidə qülləsi, beton sığınacaqlar, 5 düşmən dronu və radar qülləsi. Hədəfi məhv etmək üçün <b>8x Dürbünlə</b> kilidlənin (Slow-Motion aktiv olur)!
+            PUBG TPS kamerası, 15x AWM Termal Dürbünü, Külək Vektoru, Mini-Xəritə, AI əks-hücum mexanikası və 60 saniyəlik Komanda Kreyseri Boss döyüşü!
           </p>
 
           <div class="menu-grid">
             <div class="key-item"><kbd>W A S D</kbd><span>Hərəkət etmək</span></div>
-            <div class="key-item"><kbd>Shift</kbd><span>Sürətli qaçış</span></div>
-            <div class="key-item"><kbd>Space</kbd><span>Tullanmaq</span></div>
+            <div class="key-item"><kbd>Shift / Space</kbd><span>Qaçış / Tullanma</span></div>
+            <div class="key-item"><kbd>B</kbd><span>Arsenal (AWM &amp; Zireh)</span></div>
             <div class="key-item"><kbd>Siçan</kbd><span>Baxış və nişan</span></div>
             <div class="key-item"><kbd>Sol Klik</kbd><span>Kilidli atəş</span></div>
-            <div class="key-item"><kbd>Sağ Klik / E</kbd><span>8x Dürbün (Slow-Mo)</span></div>
+            <div class="key-item"><kbd>Sağ Klik / E</kbd><span>Dürbün (8x / 15x Termal)</span></div>
             <div class="key-item"><kbd>R</kbd><span>Darağı yeniləmək</span></div>
-            <div class="key-item"><kbd>M</kbd><span>Səsi aç / bağla</span></div>
+            <div class="key-item"><kbd>M / H</kbd><span>Səs / Düstur İpucu</span></div>
           </div>
 
-          <button id="start-btn" type="button">OYUNA BAŞLA</button>
+          <button id="start-btn" type="button" disabled>3D MODELLƏR YÜKLƏNİR...</button>
 
           <div class="menu-secondary-actions">
             <button id="btn-how-to-play" type="button" class="menu-sec-btn">Necə Oynanılır?</button>

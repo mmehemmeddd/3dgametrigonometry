@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { ParticleSystem } from './ParticleSystem.js';
 
 function smoothstep(edge0, edge1, x) {
@@ -14,13 +15,15 @@ function smoothstep(edge0, edge1, x) {
  * - 5 ədəd hərəkətli/asılmış 3D Düşmən Dronu və fırlanan Radar Qülləsi
  */
 export class World {
-  constructor(scene) {
+  constructor(scene, assets = null) {
     this.scene = scene;
+    this.assets = assets;
     this.collisionGroup = new THREE.Group();
     this.visualGroup = new THREE.Group();
     this.shootableMeshes = [];
     this.targets = [];
     this.drones = [];
+    this.robotMixers = [];
     this.particleSystem = new ParticleSystem(scene);
     this.tracers = [];
 
@@ -31,6 +34,11 @@ export class World {
     this.bossProps = [];
     this.bossAngle = 0;
     this.activeMission = 1;
+    this.mapObstacles = [];
+    this.thermalActive = false;
+    this.aiRaycaster = new THREE.Raycaster();
+    this._aiTargetPos = new THREE.Vector3();
+    this._aiDir = new THREE.Vector3();
 
     this._initMaterials();
     this._buildTerrain();
@@ -76,16 +84,25 @@ export class World {
   }
 
   _initMaterials() {
+    const tex = this.assets?.textures;
     this.mats = {
       concrete: new THREE.MeshStandardMaterial({
-        color: 0x6c7278,
-        roughness: 0.88,
-        metalness: 0.08,
+        color: tex?.brickDiffuse ? 0xc8c4bc : 0x6c7278,
+        map: tex?.brickDiffuse || null,
+        bumpMap: tex?.brickBump || null,
+        bumpScale: 0.055,
+        roughnessMap: tex?.brickRoughness || null,
+        roughness: 0.9,
+        metalness: 0.06,
       }),
       darkConcrete: new THREE.MeshStandardMaterial({
-        color: 0x43484e,
-        roughness: 0.9,
-        metalness: 0.1,
+        color: tex?.brickDiffuse ? 0x808387 : 0x43484e,
+        map: tex?.brickDiffuse || null,
+        bumpMap: tex?.brickBump || null,
+        bumpScale: 0.05,
+        roughnessMap: tex?.brickRoughness || null,
+        roughness: 0.92,
+        metalness: 0.08,
       }),
       steel: new THREE.MeshStandardMaterial({
         color: 0x2f3640,
@@ -182,10 +199,11 @@ export class World {
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
 
-    const dirtColor = new THREE.Color(0x7c7058);
-    const grassColor = new THREE.Color(0x4a5d36);
-    const rockColor = new THREE.Color(0x63666a);
-    const roadColor = new THREE.Color(0x45494e);
+    const tex = this.assets?.textures;
+    const dirtColor = new THREE.Color(tex?.grassTex ? 0xc2b99e : 0x7c7058);
+    const grassColor = new THREE.Color(tex?.grassTex ? 0xffffff : 0x4a5d36);
+    const rockColor = new THREE.Color(tex?.grassTex ? 0x9ea2a6 : 0x63666a);
+    const roadColor = new THREE.Color(tex?.grassTex ? 0x8c8a84 : 0x45494e);
     const tmpColor = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
@@ -194,13 +212,13 @@ export class World {
       const y = this.getTerrainHeight(x, z);
       pos.setY(i, y);
 
-      // Rəng qarışımı: mərkəzi zolaq asfalt/torpaq, təpələr ot və qaya
+      // Rəng qarışımı: mərkəzi zolaq asfalt/torpaq, təpələr real ot və qaya
       if (Math.abs(x) < 12 && z > -50 && z < 30) {
         tmpColor.copy(roadColor).lerp(dirtColor, 0.28);
       } else if (y < 0.8) {
-        tmpColor.copy(dirtColor).lerp(grassColor, 0.35);
+        tmpColor.copy(dirtColor).lerp(grassColor, 0.55);
       } else if (y < 6.5) {
-        tmpColor.copy(grassColor).lerp(dirtColor, 0.25);
+        tmpColor.copy(grassColor).lerp(dirtColor, 0.15);
       } else {
         tmpColor.copy(grassColor).lerp(rockColor, smoothstep(6.5, 12.5, y));
       }
@@ -214,9 +232,9 @@ export class World {
     geo.computeVertexNormals();
 
     const terrainMat = new THREE.MeshStandardMaterial({
-      map: this._createGroundDetailTexture(),
+      map: tex?.grassTex || this._createGroundDetailTexture(),
       vertexColors: true,
-      roughness: 0.94,
+      roughness: 0.92,
       metalness: 0.04,
     });
 
@@ -333,6 +351,7 @@ export class World {
     // Dam örtüyü (Roof canopy)
     this._addSolidBox(w + 0.9, 0.24, w + 0.9, 0, deckHeight + 3.2, 0, this.mats.rustSteel, 0.06, 0, 0, tower);
 
+    this.mapObstacles.push({ x, z, w, d: w, rotY, kind: 'tower' });
     this.collisionGroup.add(tower);
   }
 
@@ -375,6 +394,7 @@ export class World {
     // Giriş qarşısında qum kisələri
     this._addSolidBox(3.4, 1.0, 1.0, 0, 0.5, 4.6, this.mats.sandbag, 0, 0, 0, bunker);
 
+    this.mapObstacles.push({ x, z, w: 8.6, d: 6.6, rotY, kind: 'bunker' });
     this.collisionGroup.add(bunker);
   }
 
@@ -419,6 +439,9 @@ export class World {
     const w = 2.6;
     const h = 2.75;
     const len = 6.4;
+    if (yOffset === 0) {
+      this.mapObstacles.push({ x, z, w, d: len, rotY, kind: 'container' });
+    }
 
     const bodyMat = new THREE.MeshStandardMaterial({
       color: hexColor,
@@ -952,8 +975,83 @@ export class World {
       ringB.userData.targetRef = orbitTarget;
 
       this.shootableMeshes.push(core, ringA, ringB);
+      this._attachRobotToTarget(orbitTarget, group, { x: 0, y: 0.25, z: 0 }, 0.48, 'Idle');
+      this._attachThermalAndAlert(orbitTarget, group);
       this.targets.push(orbitTarget);
     });
+  }
+
+  /**
+   * Hədəfə AWM 15x Termal Dürbün parıltısı (divar arxasından görünən) və Düşmən AI Lazeri əlavə edir.
+   */
+  _attachThermalAndAlert(targetObj, parentGroup) {
+    const thermalMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0xff5500).multiplyScalar(2.6),
+      transparent: true,
+      opacity: 0.72,
+      depthTest: false,
+      depthWrite: false,
+      wireframe: true,
+      toneMapped: false,
+    });
+    const thermalMesh = new THREE.Mesh(new THREE.OctahedronGeometry(1.15, 0), thermalMat);
+    thermalMesh.renderOrder = 999;
+    thermalMesh.visible = false;
+    parentGroup.add(thermalMesh);
+    targetObj.thermalMesh = thermalMesh;
+
+    // Düşmən AI Lazer xətti (səhv atəşdə oyunçuya yönəlir)
+    const laserGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(),
+      new THREE.Vector3(0, 0, -1),
+    ]);
+    const laserMat = new THREE.LineBasicMaterial({
+      color: new THREE.Color(0xff2a2a).multiplyScalar(2.4),
+      transparent: true,
+      opacity: 0.92,
+      toneMapped: false,
+    });
+    const alertLaser = new THREE.Line(laserGeo, laserMat);
+    alertLaser.frustumCulled = false;
+    alertLaser.visible = false;
+    this.scene.add(alertLaser);
+
+    targetObj.alertActive = false;
+    targetObj.alertTimer = 4.0;
+    targetObj.alertLaser = alertLaser;
+  }
+
+  /**
+   * RobotExpressive.glb düşmən robotunu klonlayıb hədəfə bərkidir.
+   */
+  _attachRobotToTarget(targetObj, parentGroup, offset = { x: 0, y: 0, z: 0 }, scale = 0.54, clipName = 'Idle') {
+    const robotGLTF = this.assets?.robotGLTF;
+    if (!robotGLTF) return;
+
+    const robot = SkeletonUtils.clone(robotGLTF.scene);
+    robot.scale.setScalar(scale);
+    robot.position.set(offset.x, offset.y, offset.z);
+
+    robot.traverse((child) => {
+      if (child.isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+        child.userData.targetRef = targetObj;
+        this.shootableMeshes.push(child);
+      }
+    });
+
+    parentGroup.add(robot);
+
+    const clips = robotGLTF.animations || [];
+    const clip = THREE.AnimationClip.findByName(clips, clipName) || clips[0];
+    if (clip) {
+      const mixer = new THREE.AnimationMixer(robot);
+      const action = mixer.clipAction(clip);
+      action.time = Math.random() * clip.duration;
+      action.play();
+      this.robotMixers.push({ mixer, target: targetObj });
+    }
   }
 
   /**
@@ -1000,6 +1098,8 @@ export class World {
         group,
         hitMesh: core,
         basePos: group.position.clone(),
+        patrolAmp: 1.5,
+        phase: idx * 2.1,
         alive: true,
         respawnTimer: Infinity,
       };
@@ -1010,6 +1110,8 @@ export class World {
       core.userData.isHeadshot = true;
 
       this.shootableMeshes.push(board, ring, core);
+      this._attachRobotToTarget(m1Target, group, { x: 0, y: -1.15, z: 0.4 }, 0.56, 'Walking');
+      this._attachThermalAndAlert(m1Target, group);
       this.targets.push(m1Target);
     });
   }
@@ -1070,6 +1172,8 @@ export class World {
       core.userData.isHeadshot = true;
 
       this.shootableMeshes.push(dish, core);
+      this._attachRobotToTarget(radarTarget, group, { x: 1.55, y: -0.65, z: 0 }, 0.52, 'Walking');
+      this._attachThermalAndAlert(radarTarget, group);
       this.targets.push(radarTarget);
     });
   }
@@ -1139,11 +1243,19 @@ export class World {
       this.bossProps.push(propPivot);
     });
 
-    // 3 Enerji Generatoru (Burun, Mərkəz Reaktor, Quyruq)
+    // Zirehli Komanda Kreyseri qanadları
+    [-1, 1].forEach((side) => {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.35, 4.6), gondolaMat);
+      wing.position.set(1.2, -1.2, side * 5.2);
+      wing.rotation.y = side * 0.18;
+      airship.add(wing);
+    });
+
+    // 3 Enerji Qalxanı Generatoru (sin θ, cos θ, tan θ)
     const genSpecs = [
-      { id: 'boss-gen-0', pos: new THREE.Vector3(10.5, -1.8, 0), color: 0x00e5ff },
-      { id: 'boss-gen-1', pos: new THREE.Vector3(0.5, -6.2, 0), color: 0xff4d4f },
-      { id: 'boss-gen-2', pos: new THREE.Vector3(-9.5, -1.8, 0), color: 0xff922b },
+      { id: 'boss-gen-0', trigMode: 'sin', shieldName: 'SIN θ ENERJİ QALXANI', pos: new THREE.Vector3(10.5, -1.8, 0), color: 0x00e5ff },
+      { id: 'boss-gen-1', trigMode: 'cos', shieldName: 'COS θ ENERJİ QALXANI', pos: new THREE.Vector3(0.5, -6.2, 0), color: 0xff4d4f },
+      { id: 'boss-gen-2', trigMode: 'tan', shieldName: 'TAN θ ENERJİ QALXANI', pos: new THREE.Vector3(-9.5, -1.8, 0), color: 0xff922b },
     ];
 
     genSpecs.forEach((gs) => {
@@ -1156,6 +1268,13 @@ export class World {
         emissiveIntensity: 1.7,
         roughness: 0.18,
       });
+      const shieldMat = new THREE.MeshBasicMaterial({
+        color: gs.color,
+        transparent: true,
+        opacity: 0.24,
+        wireframe: true,
+        toneMapped: false,
+      });
       const cageMat = new THREE.MeshStandardMaterial({
         color: 0xe9ecef,
         metalness: 0.85,
@@ -1164,16 +1283,20 @@ export class World {
 
       const core = new THREE.Mesh(new THREE.SphereGeometry(1.15, 16, 16), coreMat);
       const ring = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.1, 10, 24), cageMat);
-      genGroup.add(core, ring);
+      const shieldDome = new THREE.Mesh(new THREE.IcosahedronGeometry(1.92, 1), shieldMat);
+      genGroup.add(core, ring, shieldDome);
       airship.add(genGroup);
 
       const genTarget = {
         id: gs.id,
         type: 'bossGen',
+        trigMode: gs.trigMode,
+        shieldName: gs.shieldName,
         missionId: 4,
         group: genGroup,
         hitMesh: core,
         ring,
+        shieldDome,
         alive: true,
         respawnTimer: Infinity,
       };
@@ -1181,8 +1304,10 @@ export class World {
       core.userData.targetRef = genTarget;
       core.userData.isHeadshot = true;
       ring.userData.targetRef = genTarget;
+      shieldDome.userData.targetRef = genTarget;
 
-      this.shootableMeshes.push(core, ring);
+      this.shootableMeshes.push(core, ring, shieldDome);
+      this._attachThermalAndAlert(genTarget, genGroup);
       this.targets.push(genTarget);
     });
 
@@ -1203,6 +1328,9 @@ export class World {
     }
 
     for (const t of this.targets) {
+      t.alertActive = false;
+      t.alertTimer = 4.0;
+      if (t.alertLaser) t.alertLaser.visible = false;
       if (t.missionId) {
         const match = t.missionId === missionNum;
         t.alive = match;
@@ -1214,6 +1342,56 @@ export class World {
         t.group.visible = false;
         t.respawnTimer = Infinity;
       }
+    }
+    this.setThermalVision(this.thermalActive);
+  }
+
+  /**
+   * AWM 15x Termal Dürbün aktiv olduqda bütün canlı hədəfləri divar arxasından işıqlandırır.
+   */
+  setThermalVision(active) {
+    this.thermalActive = Boolean(active);
+    for (const t of this.targets) {
+      if (t.thermalMesh) {
+        t.thermalMesh.visible = this.thermalActive && t.alive && t.group.visible;
+      }
+    }
+  }
+
+  /**
+   * Səhv atəşdən sonra səsə reaksiya verən ən yaxın düşməni həyəcanlandırır (4s əks-hücum).
+   */
+  triggerEnemyAlert(playerPos) {
+    const candidates = this.targets.filter(
+      (t) => t.alive && t.missionId === this.activeMission && t.alertLaser
+    );
+    if (candidates.length === 0) return false;
+
+    let closest = null;
+    let bestDist = Infinity;
+    for (const t of candidates) {
+      t.hitMesh.getWorldPosition(this._aiTargetPos);
+      const d = this._aiTargetPos.distanceTo(playerPos);
+      if (!t.alertActive && d < bestDist) {
+        bestDist = d;
+        closest = t;
+      }
+    }
+
+    const picked = closest || candidates[0];
+    const wasActive = picked.alertActive;
+    picked.alertActive = true;
+    if (!wasActive) {
+      picked.alertTimer = 4.0;
+    }
+    return !wasActive;
+  }
+
+  resetAlerts() {
+    for (const t of this.targets) {
+      t.alertActive = false;
+      t.alertTimer = 4.0;
+      if (t.alertLaser) t.alertLaser.visible = false;
     }
   }
 
@@ -1241,6 +1419,9 @@ export class World {
 
     targetObj.alive = false;
     targetObj.group.visible = false;
+    targetObj.alertActive = false;
+    if (targetObj.alertLaser) targetObj.alertLaser.visible = false;
+    if (targetObj.thermalMesh) targetObj.thermalMesh.visible = false;
 
     if (targetObj.type === 'bossGen') {
       targetObj.respawnTimer = Infinity;
@@ -1343,7 +1524,7 @@ export class World {
     return this.drones.filter((d) => d.alive).length;
   }
 
-  update(delta, elapsedTime, playerBasePos = null) {
+  update(delta, elapsedTime, playerBasePos = null, playerEyePos = null, onEnemyCounterFire = null) {
     // Radar qülləsinin fırlanması və mayak işığı
     if (this.radarDishPivot) {
       this.radarDishPivot.rotation.y += delta * 0.42;
@@ -1393,6 +1574,10 @@ export class World {
       } else if (t.type === 'bossGen' && t.ring) {
         t.ring.rotation.x += delta * 2.2;
         t.ring.rotation.y += delta * 1.6;
+        if (t.shieldDome) {
+          t.shieldDome.rotation.y -= delta * 1.4;
+          t.shieldDome.rotation.z += delta * 0.8;
+        }
       } else if (t.type === 'orbit') {
         const angle = t.orbitStartAngle + elapsedTime * t.orbitSpeed;
         const ox = cx + Math.cos(angle) * t.orbitRadius;
@@ -1442,7 +1627,77 @@ export class World {
       }
     }
 
+    // RobotExpressive animasiyalarını yenilə
+    for (const item of this.robotMixers) {
+      if (item.target.alive) {
+        item.mixer.update(delta);
+      }
+    }
+
+    // Düşmən AI Lazer Nişangahı, Sığınacaq Yoxlaması və 4s Əks-Hücum
+    let alertedCount = 0;
+    let minTimer = Infinity;
+    let allInCover = true;
+
+    for (const t of this.targets) {
+      if (!t.alertLaser) continue;
+      if (!t.alive || !t.alertActive || !playerEyePos || t.missionId !== this.activeMission) {
+        t.alertLaser.visible = false;
+        continue;
+      }
+
+      alertedCount += 1;
+      t.hitMesh.getWorldPosition(this._aiTargetPos);
+      this._aiDir.subVectors(playerEyePos, this._aiTargetPos);
+      const distToPlayer = this._aiDir.length();
+
+      let inCover = false;
+      let laserEnd = playerEyePos;
+
+      if (distToPlayer > 0.5) {
+        this._aiDir.divideScalar(distToPlayer);
+        this.aiRaycaster.set(this._aiTargetPos, this._aiDir);
+        this.aiRaycaster.far = Math.max(0.1, distToPlayer - 0.65);
+        const hits = this.aiRaycaster.intersectObjects(this.collisionGroup.children, true);
+        if (hits.length > 0) {
+          inCover = true;
+          laserEnd = hits[0].point;
+        }
+      }
+
+      if (!inCover) {
+        allInCover = false;
+        t.alertTimer -= delta;
+        if (t.alertTimer <= 0) {
+          t.alertTimer = 4.0;
+          this.spawnTracer(this._aiTargetPos, playerEyePos);
+          this.spawnImpactSparks(this._aiTargetPos, 0xff3b30, 10);
+          onEnemyCounterFire?.(t);
+        }
+      } else {
+        // Sığınacaqda olduqda nişangah kilidi yavaşca sıfırlanır
+        t.alertTimer = Math.min(4.0, t.alertTimer + delta * 0.55);
+      }
+
+      if (t.alertTimer < minTimer) {
+        minTimer = t.alertTimer;
+      }
+
+      const attr = t.alertLaser.geometry.attributes.position;
+      attr.setXYZ(0, this._aiTargetPos.x, this._aiTargetPos.y, this._aiTargetPos.z);
+      attr.setXYZ(1, laserEnd.x, laserEnd.y, laserEnd.z);
+      attr.needsUpdate = true;
+      t.alertLaser.visible = true;
+      t.alertLaser.material.opacity = inCover ? 0.35 : 0.65 + 0.35 * Math.sin(elapsedTime * 16);
+    }
+
     // 3D Hissəcik Sistemi (alov, tüstü, toz, qığılcım)
     this.particleSystem.update(delta);
+
+    return {
+      alertedCount,
+      minTimer: Number.isFinite(minTimer) ? minTimer : 0,
+      inCover: alertedCount > 0 ? allInCover : false,
+    };
   }
 }
