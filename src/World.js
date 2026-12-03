@@ -1308,10 +1308,11 @@ export class World {
     const geo = new THREE.CylinderGeometry(0.014, 0.014, dist, 6);
     geo.rotateX(Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({
-      color: 0xffe082,
+      color: new THREE.Color(0xffe082).multiplyScalar(2.2),
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.9,
       depthWrite: false,
+      toneMapped: false,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.copy(startPos).lerp(endPos, 0.5);

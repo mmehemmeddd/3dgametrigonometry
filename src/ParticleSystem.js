@@ -28,11 +28,12 @@ export class ParticleSystem {
 
     // Genişlənən şok dalğası halqası
     const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xffaa44,
+      color: new THREE.Color(0xffaa44).multiplyScalar(2.5),
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.9,
       side: THREE.DoubleSide,
       depthWrite: false,
+      toneMapped: false,
     });
     const ring = new THREE.Mesh(this._ringGeo, ringMat);
     ring.position.copy(position);
@@ -48,16 +49,12 @@ export class ParticleSystem {
     // Alov və tüstü kürələri
     for (let i = 0; i < 36; i++) {
       const isSmoke = i > 20;
+      const fireColor = i % 3 === 0 ? 0xfff3bf : i % 2 === 0 ? 0xff922b : 0xff3b00;
       const mat = new THREE.MeshBasicMaterial({
-        color: isSmoke
-          ? 0x2b2d30
-          : i % 3 === 0
-            ? 0xfff3bf
-            : i % 2 === 0
-              ? 0xff922b
-              : 0xff3b00,
+        color: isSmoke ? 0x2b2d30 : new THREE.Color(fireColor).multiplyScalar(2.4),
         transparent: true,
         opacity: isSmoke ? 0.78 : 0.96,
+        toneMapped: isSmoke,
       });
       const mesh = new THREE.Mesh(this._sphereGeo, mat);
       mesh.position.copy(position);
@@ -124,11 +121,13 @@ export class ParticleSystem {
    * Səthə dəymə qığılcımları
    */
   spawnSparks(position, color = 0xffbe55, count = 12, speedMult = 1.0) {
+    const hdrColor = new THREE.Color(color).multiplyScalar(2.3);
     for (let i = 0; i < count; i++) {
       const mat = new THREE.MeshBasicMaterial({
-        color,
+        color: hdrColor,
         transparent: true,
         opacity: 1,
+        toneMapped: false,
       });
       const mesh = new THREE.Mesh(this._boxGeo, mat);
       mesh.position.copy(position);

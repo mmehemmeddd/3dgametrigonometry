@@ -41,9 +41,9 @@ export class UnitCircleRadar {
     const outerRingGeo = new THREE.RingGeometry(this.radius - 0.06, this.radius + 0.04, 80);
     outerRingGeo.rotateX(-Math.PI / 2);
     const outerRingMat = new THREE.MeshBasicMaterial({
-      color: 0x00e5ff,
+      color: new THREE.Color(0x00e5ff).multiplyScalar(2.2),
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.55,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
@@ -72,7 +72,7 @@ export class UnitCircleRadar {
       new THREE.Vector3(this.radius + 0.65, 0.02, 0),
     ]);
     const cosMat = new THREE.LineBasicMaterial({
-      color: 0x00ff88,
+      color: new THREE.Color(0x00ff88).multiplyScalar(2.1),
       transparent: true,
       opacity: 0.85,
       toneMapped: false,
@@ -85,7 +85,7 @@ export class UnitCircleRadar {
       new THREE.Vector3(0, 0.02, this.radius + 0.65),
     ]);
     const sinMat = new THREE.LineBasicMaterial({
-      color: 0x00b4ff,
+      color: new THREE.Color(0x00b4ff).multiplyScalar(2.2),
       transparent: true,
       opacity: 0.85,
       toneMapped: false,

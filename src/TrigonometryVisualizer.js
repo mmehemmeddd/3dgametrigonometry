@@ -44,7 +44,7 @@ export class TrigonometryVisualizer {
       new THREE.Vector3(),
     ]);
     const mat = new THREE.LineBasicMaterial({
-      color,
+      color: new THREE.Color(color).multiplyScalar(2.3),
       transparent: true,
       opacity: 0.96,
       toneMapped: false,
@@ -60,7 +60,7 @@ export class TrigonometryVisualizer {
   _makeGlowTube(color) {
     const geo = new THREE.CylinderGeometry(0.032, 0.032, 1, 8, 1, true);
     const mat = new THREE.MeshBasicMaterial({
-      color,
+      color: new THREE.Color(color).multiplyScalar(1.9),
       transparent: true,
       opacity: 0.42,
       blending: THREE.AdditiveBlending,

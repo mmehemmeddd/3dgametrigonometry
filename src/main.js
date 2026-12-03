@@ -12,6 +12,7 @@ import { BulletSystem } from './BulletSystem.js';
 import { UnitCircleRadar } from './UnitCircleRadar.js';
 import { GamificationManager } from './GamificationManager.js';
 import { MissionManager } from './MissionManager.js';
+import { PostProcessingManager } from './PostProcessing.js';
 
 // --- DOM Elementləri ---
 const menuOverlay = document.getElementById('menu-overlay');
@@ -39,10 +40,10 @@ const bulletCamBanner = document.getElementById('bulletcam-banner');
 
 // --- Səhnə, Kamera və Renderer ---
 const scene = new THREE.Scene();
-const skyColor = new THREE.Color(0x98bdd6);
-const fogColor = new THREE.Color(0xa6c4d9);
+const skyColor = new THREE.Color(0x6fa6d1);
+const fogColor = new THREE.Color(0xc9ba9e); // Üfüqdə qızılı-mavi atmosferik duman
 scene.background = skyColor;
-scene.fog = new THREE.FogExp2(fogColor.getHex(), 0.0048);
+scene.fog = new THREE.FogExp2(fogColor.getHex(), 0.0044);
 
 const NORMAL_FOV = 75;
 const SCOPE_FOV = 20;
@@ -51,7 +52,7 @@ const camera = new THREE.PerspectiveCamera(
   NORMAL_FOV,
   window.innerWidth / window.innerHeight,
   0.08,
-  520
+  560
 );
 camera.rotation.order = 'YXZ';
 scene.add(camera);
@@ -62,15 +63,51 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.15;
 document.getElementById('app').prepend(renderer.domElement);
 
+const postFX = new PostProcessingManager(renderer, scene, camera);
+
+// Üfüqdə qızılı-mavi atmosferik səma qübbəsi (Sky Dome)
+const skyDomeMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  fog: false,
+  uniforms: {
+    uTopColor: { value: new THREE.Color(0x2b6cb0) },
+    uHorizonColor: { value: new THREE.Color(0xe6be8a) },
+    uBottomColor: { value: new THREE.Color(0x6b7c8e) },
+  },
+  vertexShader: /* glsl */ `
+    varying vec3 vWorldDir;
+    void main() {
+      vWorldDir = normalize(position);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform vec3 uTopColor;
+    uniform vec3 uHorizonColor;
+    uniform vec3 uBottomColor;
+    varying vec3 vWorldDir;
+    void main() {
+      float h = vWorldDir.y;
+      vec3 col = h >= 0.0
+        ? mix(uHorizonColor, uTopColor, pow(clamp(h, 0.0, 1.0), 0.55))
+        : mix(uHorizonColor, uBottomColor, clamp(-h * 3.0, 0.0, 1.0));
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `,
+});
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(290, 24, 16), skyDomeMat);
+scene.add(skyDome);
+
 // --- Dinamik Günəş İşığı və Yumşaq Kölgələr ---
-const hemiLight = new THREE.HemisphereLight(0xdff1ff, 0x4f4a3c, 0.88);
+const hemiLight = new THREE.HemisphereLight(0xdff1ff, 0x4f4a3c, 0.92);
 hemiLight.position.set(0, 80, 0);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xfff0d4, 2.25);
+const sunLight = new THREE.DirectionalLight(0xfff0d4, 2.35);
 sunLight.position.set(60, 82, 42);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
@@ -81,21 +118,25 @@ sunLight.shadow.camera.left = -d;
 sunLight.shadow.camera.right = d;
 sunLight.shadow.camera.top = d;
 sunLight.shadow.camera.bottom = -d;
-sunLight.shadow.bias = -0.0006;
+sunLight.shadow.bias = -0.0005;
 scene.add(sunLight);
 
-// Səmada görünən Günəş diski
+// Səmada parlayan Günəş diski (HDR Bloom)
 const sunMesh = new THREE.Mesh(
-  new THREE.SphereGeometry(7.5, 20, 20),
-  new THREE.MeshBasicMaterial({ color: 0xffe8a3, fog: false })
+  new THREE.SphereGeometry(7.8, 20, 20),
+  new THREE.MeshBasicMaterial({
+    color: new THREE.Color(0xffe8a3).multiplyScalar(2.1),
+    fog: false,
+    toneMapped: false,
+  })
 );
 scene.add(sunMesh);
 
 function updateDynamicSun(elapsedTime) {
-  // Günəşin səmada yavaş hərəkəti (kölgələr və qızılı işıq atmosferi)
+  // Günəşin səmada yavaş hərəkəti (kölgələr və qızılı-mavi atmosfer)
   const cycle = elapsedTime * 0.035;
   const azimuth = 0.72 + Math.sin(cycle) * 0.55;
-  const elevation = 0.62 + Math.cos(cycle * 0.7) * 0.24;
+  const elevation = 0.58 + Math.cos(cycle * 0.7) * 0.24;
 
   const radius = 135;
   const sx = Math.cos(elevation) * Math.sin(azimuth) * radius;
@@ -103,16 +144,27 @@ function updateDynamicSun(elapsedTime) {
   const sz = Math.cos(elevation) * Math.cos(azimuth) * radius;
 
   sunLight.position.set(sx, sy, sz);
-  sunMesh.position.set(sx * 2.2, sy * 2.2, sz * 2.2);
+  sunMesh.position.set(sx * 1.95, sy * 1.95, sz * 1.95);
 
-  // Alçaq günəşdə daha isti qızılı rəng tonu
-  const warmth = Math.max(0, Math.min(1, (elevation - 0.35) / 0.55));
-  sunLight.color.setRGB(1.0, 0.86 + warmth * 0.1, 0.66 + warmth * 0.24);
-  sunLight.intensity = 1.85 + warmth * 0.55;
+  const warmth = Math.max(0, Math.min(1, (elevation - 0.32) / 0.55));
+  sunLight.color.setRGB(1.0, 0.85 + warmth * 0.11, 0.64 + warmth * 0.26);
+  sunLight.intensity = 1.9 + warmth * 0.55;
 
-  skyColor.setRGB(0.55 + warmth * 0.06, 0.65 + warmth * 0.1, 0.72 + warmth * 0.14);
-  fogColor.copy(skyColor).offsetHSL(0, -0.04, 0.03);
-  scene.background.copy(skyColor);
+  // Üfüqdə qızılı-mavi atmosferik duman və səma keçidi
+  skyDomeMat.uniforms.uTopColor.value.setRGB(
+    0.16 + warmth * 0.06,
+    0.38 + warmth * 0.14,
+    0.64 + warmth * 0.16
+  );
+  skyDomeMat.uniforms.uHorizonColor.value.setRGB(
+    0.86 - warmth * 0.1,
+    0.72 + warmth * 0.06,
+    0.58 + warmth * 0.18
+  );
+  fogColor.copy(skyDomeMat.uniforms.uHorizonColor.value).lerp(
+    skyDomeMat.uniforms.uTopColor.value,
+    0.34
+  );
   scene.fog.color.copy(fogColor);
 }
 
@@ -546,6 +598,7 @@ function fireShot() {
 
   audio.playGunshot();
   rifle.triggerShot();
+  postFX.triggerAberration(0.0045);
 
   const scopeActive = adsFactor > 0.72;
   recoilKickAngle = scopeActive ? 0.022 : 0.04;
@@ -653,6 +706,7 @@ function fireShot() {
       }
       audio.playExplosion(8);
       audio.playHitMarker();
+      postFX.triggerAberration(0.011);
 
       const { gainedXP, mult } = gamification.recordAccurateHit(85);
       const bonus = 50;
@@ -940,9 +994,12 @@ window.addEventListener('contextmenu', (e) => {
 });
 
 window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  camera.aspect = width / height;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setSize(width, height);
+  postFX.resize(width, height);
 });
 
 // --- Əsas Oyun Dövrü ---
@@ -985,7 +1042,7 @@ function animate() {
     updateDynamicSun(worldElapsedTime);
     world.update(camWorldDelta, worldElapsedTime, _playerBasePos);
     bulletSystem.update(deltaTime, camera);
-    renderer.render(scene, camera);
+    postFX.render(deltaTime);
   } else {
     // ADS (8x Dürbün) hamar keçidi və Slow-Motion zaman miqyası
     const isPlayingActive = controls.isLocked || ballisticCursorMode;
@@ -1083,7 +1140,7 @@ function animate() {
 
     unitCircleRadar.update(_playerBasePos, activeOrbitPos, worldElapsedTime);
 
-    renderer.render(scene, camera);
+    postFX.render(deltaTime);
   }
 
   // FPS yeniləməsi

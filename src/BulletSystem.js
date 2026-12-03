@@ -52,7 +52,8 @@ export class BulletSystem {
       roughness: 0.25,
     });
     const glowMat = new THREE.MeshBasicMaterial({
-      color: 0xffaa33,
+      color: new THREE.Color(0xffaa33).multiplyScalar(2.5),
+      toneMapped: false,
     });
 
     // Güllə gövdəsi (+Z istiqamətində lookAt uyğunluğu üçün)
@@ -64,7 +65,10 @@ export class BulletSystem {
     tip.position.z = 0.19;
 
     // Yivli izləyici quyruq (fırlanmanın aydın görünməsi üçün yan qanadcıqlar)
-    const finMat = new THREE.MeshBasicMaterial({ color: 0xffdd77 });
+    const finMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0xffdd77).multiplyScalar(1.8),
+      toneMapped: false,
+    });
     const fin = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.012, 0.08), finMat);
     fin.position.z = -0.06;
 
@@ -86,6 +90,40 @@ export class BulletSystem {
     this.scene.add(root);
     this.camBulletRoot = root;
     this.camBulletSpin = spinGroup;
+
+    // Bullet Cam Motion Trail (parlayan güllə izi)
+    this.trailMaxPoints = 28;
+    this.camTrailPositions = [];
+    const trailGeo = new THREE.BufferGeometry();
+    trailGeo.setAttribute(
+      'position',
+      new THREE.BufferAttribute(new Float32Array(this.trailMaxPoints * 3), 3)
+    );
+    const trailMat = new THREE.LineBasicMaterial({
+      color: new THREE.Color(0xffb84d).multiplyScalar(2.2),
+      transparent: true,
+      opacity: 0.9,
+      toneMapped: false,
+    });
+    this.camTrailLine = new THREE.Line(trailGeo, trailMat);
+    this.camTrailLine.frustumCulled = false;
+    this.camTrailLine.visible = false;
+    this.scene.add(this.camTrailLine);
+  }
+
+  _pushTrailPoint(trailPositions, trailLine, pos) {
+    trailPositions.push(pos.clone());
+    if (trailPositions.length > this.trailMaxPoints) {
+      trailPositions.shift();
+    }
+    const attr = trailLine.geometry.attributes.position;
+    const last = trailPositions[trailPositions.length - 1];
+    for (let i = 0; i < this.trailMaxPoints; i++) {
+      const p = i < trailPositions.length ? trailPositions[i] : last;
+      attr.setXYZ(i, p.x, p.y, p.z);
+    }
+    attr.needsUpdate = true;
+    trailLine.geometry.setDrawRange(0, Math.min(trailPositions.length, this.trailMaxPoints));
   }
 
   isBulletCamActive() {
@@ -125,6 +163,9 @@ export class BulletSystem {
 
     this.camBulletRoot.visible = true;
     this.camBulletRoot.position.copy(startPos);
+    this.camTrailPositions = [startPos.clone()];
+    this.camTrailLine.visible = true;
+    this.camTrailLine.material.opacity = 0.92;
     this.audio.playBulletWhoosh();
   }
 
@@ -181,9 +222,26 @@ export class BulletSystem {
 
     const flightDuration = overshoot ? 0.82 : 0.56;
 
+    const trailGeo = new THREE.BufferGeometry();
+    trailGeo.setAttribute(
+      'position',
+      new THREE.BufferAttribute(new Float32Array(this.trailMaxPoints * 3), 3)
+    );
+    const trailMat = new THREE.LineBasicMaterial({
+      color: new THREE.Color(0xff6b35).multiplyScalar(2.0),
+      transparent: true,
+      opacity: 0.85,
+      toneMapped: false,
+    });
+    const trailLine = new THREE.Line(trailGeo, trailMat);
+    trailLine.frustumCulled = false;
+    this.scene.add(trailLine);
+
     this.missedBullets.push({
       root,
       spinGroup,
+      trailLine,
+      trailPositions: [startPos.clone()],
       startPos: startPos.clone(),
       controlPos,
       endPos,
@@ -220,6 +278,7 @@ export class BulletSystem {
         mb.root.lookAt(this._tmpPrev);
       }
       mb.spinGroup.rotation.z += deltaTime * 48;
+      this._pushTrailPoint(mb.trailPositions, mb.trailLine, mb.root.position);
 
       if (Math.random() < 0.65) {
         this.world.spawnImpactSparks(mb.root.position, 0xffaa55, 1);
@@ -232,6 +291,9 @@ export class BulletSystem {
           mb.onGroundImpact(mb.endPos, mb.overshoot);
         }
         this.scene.remove(mb.root);
+        this.scene.remove(mb.trailLine);
+        mb.trailLine.geometry.dispose();
+        mb.trailLine.material.dispose();
         this.missedBullets.splice(i, 1);
       }
     }
@@ -256,6 +318,7 @@ export class BulletSystem {
       this.camBulletRoot.position.copy(this._tmpNext);
       this.camBulletRoot.lookAt(bc.targetPos);
       this.camBulletSpin.rotation.z += deltaTime * 55;
+      this._pushTrailPoint(this.camTrailPositions, this.camTrailLine, this._tmpNext);
 
       // Güllənin arxasında yüngül parlaq iz
       if (Math.random() < 0.8) {
@@ -312,6 +375,7 @@ export class BulletSystem {
       if (bc.impactTimer <= 0) {
         bc.active = false;
         bc.phase = 'idle';
+        this.camTrailLine.visible = false;
         camera.position.copy(bc.savedCamPos);
         camera.quaternion.copy(bc.savedCamQuat);
         camera.fov = bc.savedFov;
