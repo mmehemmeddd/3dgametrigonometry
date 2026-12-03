@@ -214,7 +214,7 @@ export class BulletSystem {
     targetObj.hitMesh.getWorldPosition(bc.targetPos);
 
     const dist = startPos.distanceTo(bc.targetPos);
-    bc.duration = Math.max(1.05, Math.min(1.65, dist / 46));
+    bc.duration = 0.8; // Action Cam: 0.8 saniyəlik hamar mərmi izləməsi
     bc.hitstopTimer = 0;
     bc.impactTimer = 0;
     bc.shakeIntensity = 0;
@@ -285,13 +285,14 @@ export class BulletSystem {
       ? passPoint.clone().multiplyScalar(2).sub(startPos.clone().lerp(endPos, 0.5))
       : startPos.clone().lerp(endPos, 0.5).setY(Math.max(landY + 0.4, passPoint.y));
 
-    const flightDuration = overshoot ? 0.82 : 0.56;
+    const flightDuration = 0.8; // Action Cam: 0.8 saniyəlik mərmi uçuşu izləməsi
 
     if (camera && !this.bulletCam.active && !this.missCam.active) {
       this.missCam.active = true;
       this.missCam.phase = 'flying';
-      this.missCam.holdTimer = 1.5;
+      this.missCam.holdTimer = 1.1;
       this.missCam.returnTimer = 0.4;
+      this.missCam.shakeTimer = 0.28;
       this.missCam.impactPos.copy(endPos);
       this.missCam.targetWorldPos.copy(targetWorldPos);
       this.missCam.savedCamPos.copy(camera.position);
@@ -398,7 +399,8 @@ export class BulletSystem {
         }
         if (mb.followCam && this.missCam.active) {
           this.missCam.phase = 'hold';
-          this.missCam.holdTimer = 1.5;
+          this.missCam.holdTimer = 1.1;
+          this.missCam.shakeTimer = 0.28;
         }
         this._disposeObject(mb.root);
         this._disposeObject(mb.trailLine);
@@ -419,6 +421,13 @@ export class BulletSystem {
           .addScaledVector(this._tmpRight, 1.4)
           .addScaledVector(this._tmpUp, 2.2);
         camera.position.lerp(this._tmpDesiredCam, Math.min(1, deltaTime * 6));
+        if (mc.shakeTimer > 0) {
+          mc.shakeTimer = Math.max(0, mc.shakeTimer - deltaTime);
+          const s = 0.22 * (mc.shakeTimer / 0.28);
+          camera.position.x += (Math.random() - 0.5) * s;
+          camera.position.y += (Math.random() - 0.5) * s;
+          camera.position.z += (Math.random() - 0.5) * s;
+        }
         camera.lookAt(mc.impactPos);
 
         if (mc.holdTimer <= 0) {

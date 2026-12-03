@@ -230,6 +230,7 @@ const missionMapModal = document.getElementById('mission-map-modal');
 const mapOpenBtn = document.getElementById('map-open-btn');
 const mapCloseBtn = document.getElementById('map-close-btn');
 const soundToggleBtn = document.getElementById('sound-toggle-btn');
+const camResetBtn = document.getElementById('cam-reset-btn');
 
 let isMapModalOpen = false;
 function toggleMissionMap(forceState = null) {
@@ -291,6 +292,11 @@ soundToggleBtn?.addEventListener('click', (e) => {
   const muted = audio.toggleMute();
   showToast(muted ? 'SƏS SÖNDÜRÜLDÜ' : 'SƏS AÇILDI');
   updateHUD();
+});
+
+camResetBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  resetCameraToTargetOrForward();
 });
 
 const windInfo = {
@@ -364,6 +370,97 @@ const arsenal = new ArsenalManager(audio, gamification, {
 let missionStartedOnce = false;
 let suppressPauseMenu = false;
 
+let cameraPresetMode = 1; // 1: Standart Taktiki, 2: Tam Yandan (2D), 3: Yuxarıdan (Top-Down)
+let tacticalOverviewActive = true;
+let camAutoLerpActive = true;
+const camOrbitPivot = new THREE.Vector3(0, 1.5, 0);
+const camPresetTargetPivot = new THREE.Vector3(0, 1.5, 0);
+let camOrbitAzimuth = 0.62;
+let camOrbitPolar = 1.24;
+let camOrbitDist = 22;
+let camPresetTargetAzimuth = 0.62;
+let camPresetTargetPolar = 1.24;
+let camPresetTargetDist = 22;
+const _camDesiredPos = new THREE.Vector3();
+const _camLookMat = new THREE.Matrix4();
+const _camLookQuat = new THREE.Quaternion();
+const _camFwdXZ = new THREE.Vector3();
+const _camRightXZ = new THREE.Vector3();
+const _camUnitUp = new THREE.Vector3(0, 1, 0);
+
+function lerpAngleRad(a, b, t) {
+  let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return a + diff * t;
+}
+
+function computeTacticalPreset(mode, playerBasePos, targetObj) {
+  const pPos = _camFwdXZ.copy(playerBasePos); // müvəqqəti olaraq yalnız A və T vektorları üçün helper istifadə edirik
+  const ax = playerBasePos.x;
+  const ay = playerBasePos.y + 1.0;
+  const az = playerBasePos.z;
+
+  let tx = ax;
+  let ty = ay + 2.0;
+  let tz = az - 24;
+  if (targetObj && targetObj.hitMesh) {
+    targetObj.hitMesh.getWorldPosition(_vizTargetPos);
+    tx = _vizTargetPos.x;
+    ty = _vizTargetPos.y;
+    tz = _vizTargetPos.z;
+  }
+
+  const dx = tx - ax;
+  const dy = ty - ay;
+  const dz = tz - az;
+  const horizDist = Math.max(4, Math.hypot(dx, dz));
+  const span3D = Math.max(10, Math.hypot(dx, dy, dz));
+  const targetAzm = Math.atan2(dx, dz); // A -> T istiqamət bucağı (YXZ/spherical +Z = 0)
+
+  const hFovHalf = Math.atan(
+    Math.tan(THREE.MathUtils.degToRad(NORMAL_FOV * 0.5)) * (camera.aspect || 1.6)
+  );
+  const fitDist = (span3D * 0.62) / Math.max(0.45, Math.tan(hFovHalf));
+
+  if (mode === 2) {
+    // 2: Tam Yandan Görünüş (2D üçbucaq kimi dəqiq oxumaq üçün 90° yan bucaq)
+    camPresetTargetPivot.set((ax + tx) * 0.5, (ay + ty) * 0.5, (az + tz) * 0.5);
+    camPresetTargetAzimuth = targetAzm + Math.PI / 2;
+    camPresetTargetPolar = 1.46; // ~84° üfüqə yaxın tam yandan görünüş
+    camPresetTargetDist = THREE.MathUtils.clamp(Math.max(16, fitDist * 1.12), 14, 92);
+  } else if (mode === 3) {
+    // 3: Yuxarıdan Görünüş (Top-Down)
+    camPresetTargetPivot.set((ax + tx) * 0.5, Math.min(ay, ty) + 0.5, (az + tz) * 0.5);
+    camPresetTargetAzimuth = targetAzm + Math.PI;
+    camPresetTargetPolar = 0.22; // Yuxarıdan ~78° eniş bucağı
+    camPresetTargetDist = THREE.MathUtils.clamp(Math.max(24, fitDist * 1.25), 20, 96);
+  } else {
+    // 1: Standart Taktiki Perspektiv (həm oyunçunu, həm də hədəfi eyni kadra sığdıran optimal yan-perspektiv)
+    camPresetTargetPivot.set(ax + dx * 0.44, ay + dy * 0.44, az + dz * 0.44);
+    camPresetTargetAzimuth = targetAzm + Math.PI + 0.58; // Oyunçunun arxa-sağ yan tərəfindən 3/4 perspektiv
+    camPresetTargetPolar = 1.22; // Rahat ~20° yüksəklik bucağı
+    camPresetTargetDist = THREE.MathUtils.clamp(Math.max(15, fitDist * 1.05), 14, 86);
+  }
+  void pPos;
+}
+
+function triggerCameraPreset(mode = 1, announce = true, withWhoosh = true) {
+  cameraPresetMode = mode;
+  tacticalOverviewActive = true;
+  camAutoLerpActive = true;
+  if (withWhoosh) audio.cameraWhoosh();
+  computeTacticalPreset(mode, _playerBasePos, world?.getSelectedTarget());
+
+  if (announce) {
+    const names = {
+      1: '1: STANDART TAKTİKİ PERSPEKTİV',
+      2: '2: TAM YANDAN GÖRÜNÜŞ (2D ÜÇBUCAQ)',
+      3: '3: YUXARIDAN GÖRÜNÜŞ (TOP-DOWN)',
+    };
+    showToast(`KAMERA · ${names[mode] || names[1]}`);
+  }
+}
+
 function selectActiveTarget(targetObj) {
   if (!targetObj || !targetObj.alive || !world) return;
   const changed = world.selectedTargetId !== targetObj.id;
@@ -376,6 +473,9 @@ function selectActiveTarget(targetObj) {
     progress: world.getProceduralProgress(),
     activeTarget: targetObj,
   });
+  if (!isAiming) {
+    triggerCameraPreset(cameraPresetMode, false, changed);
+  }
   showToast(`AKTİV HƏDƏF: ${targetObj.name || getTargetLabel(targetObj)}`);
 }
 
@@ -400,15 +500,8 @@ function selectNextTarget() {
 }
 
 function resetCameraToTargetOrForward() {
-  audio.cameraWhoosh();
-  const active = world?.getSelectedTarget();
-  if (active) {
-    active.hitMesh.getWorldPosition(_vizTargetPos);
-    camera.lookAt(_vizTargetPos);
-  } else {
-    camera.rotation.set(0, 0, 0, 'YXZ');
-  }
-  showToast('KAMERA İLKİN VƏZİYYƏTƏ QAYTARILDI');
+  triggerCameraPreset(1, false, true);
+  showToast('KAMERA SIFIRLANDI · STANDART TAKTİKİ BAXIŞ [1/2/3]');
 }
 
 const missionManager = new MissionManager({
@@ -466,6 +559,7 @@ const missionManager = new MissionManager({
     ammo = maxAmmo;
     isReloading = false;
     resetLockOn();
+    triggerCameraPreset(1, false, false);
     updateHUD();
     safeLockPointer();
     showToast(`${activeData.badgeText} BAŞLADI!`);
@@ -508,6 +602,18 @@ class PointerAimController {
 
     document.addEventListener('mousemove', (e) => {
       if (!this.isLocked && !this._isDragging) return;
+      // Mövcud əllə fırlatma (Orbit) + FPS baxışı hamar kamera keçidləri ilə birləşdirilir
+      if (tacticalOverviewActive && !isAiming && !bulletSystem?.isBulletCamActive()) {
+        camAutoLerpActive = false;
+        const rotSpeed = 0.0055;
+        camOrbitAzimuth -= (e.movementX || 0) * rotSpeed;
+        camOrbitPolar = THREE.MathUtils.clamp(
+          camOrbitPolar - (e.movementY || 0) * rotSpeed,
+          0.14,
+          Math.PI / 2 - 0.06
+        );
+        return;
+      }
       const sensitivity = 0.002 * this.pointerSpeed;
       this._euler.setFromQuaternion(this.camera.quaternion, 'YXZ');
       this._euler.y -= (e.movementX || 0) * sensitivity;
@@ -516,6 +622,17 @@ class PointerAimController {
       this._euler.x = Math.max(-halfPi, Math.min(halfPi, this._euler.x));
       this.camera.quaternion.setFromEuler(this._euler);
     });
+
+    this.domElement.addEventListener(
+      'wheel',
+      (e) => {
+        if (tacticalOverviewActive && !isAiming && isGameplayActive()) {
+          camAutoLerpActive = false;
+          camOrbitDist = THREE.MathUtils.clamp(camOrbitDist + e.deltaY * 0.02, 7, 98);
+        }
+      },
+      { passive: true }
+    );
 
     this.domElement.addEventListener('mousedown', (e) => {
       if (!this.isLocked && e.button === 0) this._isDragging = true;
@@ -748,9 +865,21 @@ function setAiming(nextAiming) {
   if (controls.isLocked) {
     audio.playScopeToggle(nextAiming);
   }
-  if (!nextAiming) {
+  if (nextAiming) {
+    // Taktiki görünüşdən dürbünə keçdikdə kameranı aktiv hədəf istiqamətinə yönəlt
+    if (tacticalOverviewActive) {
+      const target = world?.getSelectedTarget();
+      if (target && target.hitMesh) {
+        target.hitMesh.getWorldPosition(_vizTargetPos);
+        _camLookMat.lookAt(playerCapsule.end, _vizTargetPos, _camUnitUp);
+        camera.quaternion.setFromRotationMatrix(_camLookMat);
+      }
+      tacticalOverviewActive = false;
+    }
+  } else {
     scopeToggleActive = false;
     resetLockOn();
+    triggerCameraPreset(cameraPresetMode, false, false);
   }
 }
 
@@ -1355,6 +1484,17 @@ document.addEventListener('keydown', (e) => {
     }
   }
 
+  // [1, 2, 3] 3 Hazır Kamera Baxış Bucağı arasında hamar keçid
+  if (!missionManager.isBriefingOpen && menuOverlay.classList.contains('hidden')) {
+    const camMatch = e.code.match(/^(?:Digit|Numpad)([1-3])$/);
+    if (camMatch) {
+      const preset = Number(camMatch[1]);
+      if (isAiming) setAiming(false);
+      triggerCameraPreset(preset, true, true);
+      return;
+    }
+  }
+
   if (e.code === 'KeyB' && !missionManager.isBriefingOpen && menuOverlay.classList.contains('hidden')) {
     if (arsenal.isOpen) {
       audio.modalClose();
@@ -1487,32 +1627,73 @@ function updateTPSCameraAndAvatar(deltaTime, isMoving, isSprinting) {
   // Baş/Göz hündürlüyü (ADS tam 1-ci şəxs zoom nöqtəsi)
   _tpsPivot.copy(playerCapsule.end);
 
-  // PUBG sağ çiyin üstündən TPS kamera ofseti (+X sağa, +Y yuxarı, +Z arxaya)
-  _tpsCamOffset.set(0.72, 0.32, 3.15).applyQuaternion(camera.quaternion);
-  _tpsCamPos.copy(_tpsPivot).add(_tpsCamOffset);
+  const useTacticalOrbit = tacticalOverviewActive && !isAiming && adsFactor < 0.08;
+  let avatarYaw = 0;
 
-  // Kamera divarların içinə girməsin deyə Raycast ilə məsafəni sıxışdır
-  _tpsRayDir.subVectors(_tpsCamPos, _tpsPivot);
-  const desiredDist = _tpsRayDir.length();
-  if (desiredDist > 0.01) {
-    _tpsRayDir.divideScalar(desiredDist);
-    _tpsRaycaster.set(_tpsPivot, _tpsRayDir);
-    _tpsRaycaster.far = desiredDist;
-    const wallHits = _tpsRaycaster.intersectObjects(world.collisionGroup.children, true);
-    if (wallHits.length > 0 && wallHits[0].distance < desiredDist) {
-      const clampedDist = Math.max(0.55, wallHits[0].distance - 0.25);
-      _tpsCamPos.copy(_tpsPivot).addScaledVector(_tpsRayDir, clampedDist);
+  if (useTacticalOrbit) {
+    const activeTarget = world?.getSelectedTarget();
+    if (camAutoLerpActive) {
+      computeTacticalPreset(cameraPresetMode, _playerBasePos, activeTarget);
+      const lerpAlpha = Math.min(1, deltaTime * 4.8);
+      camOrbitPivot.lerp(camPresetTargetPivot, lerpAlpha);
+      camOrbitAzimuth = lerpAngleRad(camOrbitAzimuth, camPresetTargetAzimuth, lerpAlpha);
+      camOrbitPolar = THREE.MathUtils.lerp(camOrbitPolar, camPresetTargetPolar, lerpAlpha);
+      camOrbitDist = THREE.MathUtils.lerp(camOrbitDist, camPresetTargetDist, lerpAlpha);
     }
+
+    const sinP = Math.sin(camOrbitPolar);
+    _camDesiredPos.set(
+      camOrbitPivot.x + camOrbitDist * sinP * Math.sin(camOrbitAzimuth),
+      camOrbitPivot.y + camOrbitDist * Math.cos(camOrbitPolar),
+      camOrbitPivot.z + camOrbitDist * sinP * Math.cos(camOrbitAzimuth)
+    );
+    const groundY = world ? world.getTerrainHeight(_camDesiredPos.x, _camDesiredPos.z) : 0;
+    if (_camDesiredPos.y < groundY + 1.8) {
+      _camDesiredPos.y = groundY + 1.8;
+    }
+
+    const camAlpha = Math.min(1, deltaTime * 8.5);
+    camera.position.lerp(_camDesiredPos, camAlpha);
+    _camLookMat.lookAt(camera.position, camOrbitPivot, _camUnitUp);
+    _camLookQuat.setFromRotationMatrix(_camLookMat);
+    camera.quaternion.slerp(_camLookQuat, camAlpha);
+
+    if (activeTarget && activeTarget.hitMesh) {
+      activeTarget.hitMesh.getWorldPosition(_vizTargetPos);
+      avatarYaw = Math.atan2(
+        _playerBasePos.x - _vizTargetPos.x,
+        _playerBasePos.z - _vizTargetPos.z
+      );
+    }
+  } else {
+    // PUBG sağ çiyin üstündən TPS kamera ofseti (+X sağa, +Y yuxarı, +Z arxaya)
+    _tpsCamOffset.set(0.72, 0.32, 3.15).applyQuaternion(camera.quaternion);
+    _tpsCamPos.copy(_tpsPivot).add(_tpsCamOffset);
+
+    // Kamera divarların içinə girməsin deyə Raycast ilə məsafəni sıxışdır
+    _tpsRayDir.subVectors(_tpsCamPos, _tpsPivot);
+    const desiredDist = _tpsRayDir.length();
+    if (desiredDist > 0.01) {
+      _tpsRayDir.divideScalar(desiredDist);
+      _tpsRaycaster.set(_tpsPivot, _tpsRayDir);
+      _tpsRaycaster.far = desiredDist;
+      const wallHits = _tpsRaycaster.intersectObjects(world.collisionGroup.children, true);
+      if (wallHits.length > 0 && wallHits[0].distance < desiredDist) {
+        const clampedDist = Math.max(0.55, wallHits[0].distance - 0.25);
+        _tpsCamPos.copy(_tpsPivot).addScaledVector(_tpsRayDir, clampedDist);
+      }
+    }
+
+    // Adi TPS -> 8x Dürbün (1-ci şəxs göz mövqeyi) hamar keçid
+    camera.position.lerpVectors(_tpsCamPos, _tpsPivot, adsFactor);
+    _camEuler.setFromQuaternion(camera.quaternion, 'YXZ');
+    avatarYaw = _camEuler.y;
   }
 
-  // Adi TPS -> 8x Dürbün (1-ci şəxs göz mövqeyi) hamar keçid
-  camera.position.lerpVectors(_tpsCamPos, _tpsPivot, adsFactor);
-
   if (playerAvatar) {
-    _camEuler.setFromQuaternion(camera.quaternion, 'YXZ');
     playerAvatar.update(deltaTime, {
       footPos: _playerBasePos,
-      cameraYaw: _camEuler.y,
+      cameraYaw: avatarYaw,
       isMoving,
       isSprinting,
       adsFactor,
