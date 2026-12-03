@@ -25,6 +25,7 @@ export class GamificationManager {
     this.shields = 3;
     this.maxShields = 3;
     this.hintTimer = 0;
+    this.usedHintThisMission = false;
 
     // DOM elementləri
     this.rankNameEl = document.getElementById('hud-rank-name');
@@ -74,23 +75,25 @@ export class GamificationManager {
   }
 
   isHyperLaserActive() {
-    return this.streak >= 3;
+    return this.streak >= 2;
   }
 
   getScoreMultiplier() {
-    return this.isHyperLaserActive() ? 3 : 1;
+    if (this.streak >= 6) return 5;
+    if (this.streak >= 4) return 3;
+    if (this.streak >= 2) return 2;
+    return 1;
   }
 
   /**
-   * Dəqiq atışda XP və Kombo artırır, rütbə və 3x Kombo / Hiper-Lazer yoxlayır.
+   * Dəqiq atışda XP və Kombo artırır: 2x, 3x, 5x Triqonometriya Kombo Çarpanı.
    */
   recordAccurateHit(baseXP = 85) {
     const prevRankIdx = this.getCurrentRankIndex();
-    const wasHyper = this.isHyperLaserActive();
+    const prevMult = this.getScoreMultiplier();
 
     this.streak += 1;
-    const isNowHyper = this.isHyperLaserActive();
-    const mult = isNowHyper ? 3 : 1;
+    const mult = this.getScoreMultiplier();
     const gainedXP = baseXP * mult;
 
     this.xp += gainedXP;
@@ -98,9 +101,9 @@ export class GamificationManager {
       this.maxXPReached = this.xp;
     }
 
-    if (!wasHyper && isNowHyper) {
+    if (mult > prevMult) {
       this.audio.playRankUp();
-      this.onToast?.('3 ARDICIL DƏQİQ ATIŞ! 3x KOMBO · HİPER-LAZER AKTİVDİR!');
+      this.onToast?.(`KOMBO ÇARPANI YÜKSƏLDİ: ${mult}x TRİQONOMETRİYA KOMBO!`);
     }
 
     const newRankIdx = this.getCurrentRankIndex();
@@ -112,6 +115,24 @@ export class GamificationManager {
 
     this.refreshUI();
     return { gainedXP, mult };
+  }
+
+  resetMissionHintFlag() {
+    this.usedHintThisMission = false;
+  }
+
+  checkPureMathematicianBonus() {
+    if (this.usedHintThisMission) {
+      return { awarded: false, bonusPoints: 0, bonusXP: 0 };
+    }
+    const bonusXP = 150;
+    const bonusPoints = 250;
+    this.xp += bonusXP;
+    if (this.xp > this.maxXPReached) {
+      this.maxXPReached = this.xp;
+    }
+    this.refreshUI();
+    return { awarded: true, bonusPoints, bonusXP };
   }
 
   /**
@@ -145,7 +166,7 @@ export class GamificationManager {
   }
 
   /**
-   * XP xərcləyərək Vizual Düstur İpucunu açır.
+   * [H] Formula və Vahid Çevrə köməkçisini açır/bağlayır. İpucu açılarsa Saf Riyaziyyatçı bonusu bağlanır.
    */
   toggleOrBuyHint(contextType = null) {
     if (!this.hintModalEl.classList.contains('hidden')) {
@@ -153,29 +174,20 @@ export class GamificationManager {
       return false;
     }
 
-    if (this.xp < HINT_COST_XP) {
-      this.audio.playDryFire();
-      this.onToast?.(`İPUCU ÜÇÜN ${HINT_COST_XP} XP LAZIMDIR (HAZIRDA: ${this.xp} XP)`);
-      return false;
-    }
-
-    this.xp -= HINT_COST_XP;
-    this.hintTimer = 16;
+    this.usedHintThisMission = true;
+    this.hintTimer = 20;
     this.audio.playHintUnlock();
     this.hintModalEl.classList.remove('hidden');
 
-    if (contextType === 'orbit') {
+    if (contextType === 'orbit' || contextType === 'radian') {
       this.hintActiveTipEl.innerHTML =
-        '<b>AKTİV HƏDƏF (VAHİD ÇEVRƏ):</b> I Rüb (+, +), II Rüb (-, +), III Rüb (-, -), IV Rüb (+, -).';
-    } else if (contextType) {
-      this.hintActiveTipEl.innerHTML =
-        '<b>AKTİV HƏDƏF (DÜZBUCAQLI ÜÇBUCAQ):</b> tan θ = Hündürlük (y) / Üfüqi (x), sin θ = y / d, cos θ = x / d.';
+        '<b>VAHİD ÇEVRƏ:</b> I Rüb (+,+), II Rüb (-,+), III Rüb (-,-), IV Rüb (+,-).';
     } else {
       this.hintActiveTipEl.innerHTML =
-        '<b>İPUCU AKTİVDİR:</b> Düsturları və Vahid Çevrə rüblərini yoxlayın!';
+        '<b>FORMULA KÖMƏKÇİSİ:</b> tan θ = Qarşı/Bitişik, sin θ = Qarşı/Hip, cos θ = Bitişik/Hip.';
     }
 
-    this.onToast?.(`DÜSTUR İPUCU AÇILDI (-${HINT_COST_XP} XP)`);
+    this.onToast?.('FORMULA KÖMƏKÇİSİ AÇILDI ("Saf Riyaziyyatçı" bonusu deaktiv)');
     this.refreshUI();
     return true;
   }
@@ -216,12 +228,14 @@ export class GamificationManager {
       }
     }
 
-    const hyper = this.isHyperLaserActive();
+    const mult = this.getScoreMultiplier();
+    const hyper = mult >= 2;
     if (this.streakEl) {
-      this.streakEl.textContent = `${this.streak} / 3`;
+      this.streakEl.textContent = `${this.streak} (${mult}x)`;
       this.streakEl.classList.toggle('hyper', hyper);
     }
     if (this.hyperBadgeEl) {
+      this.hyperBadgeEl.textContent = `${mult}x KOMBO`;
       this.hyperBadgeEl.classList.toggle('hidden', !hyper);
     }
 

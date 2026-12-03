@@ -10,9 +10,10 @@ import { UNIT_CIRCLE_ANGLES } from './UnitCircleRadar.js';
  *   paneldəki 3D yan görünüş snayper modelinin lüləsini həmin bucağa tənzimləyir.
  */
 export class BallisticPanel {
-  constructor(audio, onSelectAngle) {
+  constructor(audio, onSelectAngle, onSubmitFire = null) {
     this.audio = audio;
     this.onSelectAngle = onSelectAngle;
+    this.onSubmitFire = onSubmitFire;
 
     this.panelEl = document.getElementById('ballistic-panel');
     this.modeEl = document.getElementById('bp-mode');
@@ -26,22 +27,118 @@ export class BallisticPanel {
     this.feedbackEl = document.getElementById('bp-feedback');
     this.barrelAngleEl = document.getElementById('bp-barrel-angle');
     this.previewBoxEl = document.getElementById('barrel-preview-box');
+    this.angleInputEl = document.getElementById('bp-angle-input');
+    this.submitBtnEl = document.getElementById('bp-submit-btn');
 
     this.isOpen = false;
     this.currentTargetId = null;
     this.currentChallenge = null;
+    this.currentMode = 'angle';
+    this.currentHorizDist = 20;
     this.pendingStage2Context = null;
     this.stage = 1;
     this.solvedCorrectly = false;
     this.hasSelectedAnswer = false;
     this.selectedOption = null;
     this.trueAngleDeg = 0;
+    this.previewAngleDeg = null;
     this.questionCounter = 0;
 
     this.selectedAngleDeg = 0;
     this.visualAngleDeg = 0;
 
     this._init3DBarrelPreview();
+    this._bindInputControls();
+  }
+
+  _bindInputControls() {
+    this.angleInputEl?.addEventListener('input', () => {
+      const cleaned = this.angleInputEl.value.replace(/°/g, '').replace(',', '.').trim();
+      if (cleaned === '' || cleaned === '-' || cleaned === '+') {
+        this.previewAngleDeg = null;
+        return;
+      }
+      const num = Number(cleaned);
+      if (Number.isFinite(num) && num >= -85 && num <= 85) {
+        this.previewAngleDeg = num;
+        this.selectedAngleDeg = num;
+        this.onSelectAngle(num, false);
+      }
+    });
+
+    this.angleInputEl?.addEventListener('keydown', (e) => {
+      if (e.code === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        this.submitAnswerAndFire();
+      }
+    });
+
+    this.submitBtnEl?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.submitAnswerAndFire();
+    });
+  }
+
+  submitAnswerAndFire() {
+    if (!this.isOpen) return false;
+    const raw = (this.angleInputEl?.value || '').replace(/°/g, '').replace(',', '.').trim();
+
+    if (raw === '') {
+      if (this.hasSelectedAnswer) {
+        this.onSubmitFire?.();
+        return true;
+      }
+      this.audio.playDryFire();
+      this.feedbackEl.className = 'bp-feedback err';
+      this.feedbackEl.textContent = 'Boş göndərmək olmaz — [1–4] seçin və ya bucaq yazın!';
+      this.angleInputEl?.focus();
+      return false;
+    }
+
+    if (!/^[-+]?\d*\.?\d+$/.test(raw)) {
+      this.audio.playDryFire();
+      this.feedbackEl.className = 'bp-feedback err';
+      this.feedbackEl.textContent = 'Yalnız rəqəmlə düzgün bucaq daxil edin (məs: 36.9)!';
+      this.angleInputEl?.focus();
+      return false;
+    }
+
+    const val = Number(raw);
+    if (!Number.isFinite(val) || val < -85 || val > 85) {
+      this.audio.playDryFire();
+      this.feedbackEl.className = 'bp-feedback err';
+      this.feedbackEl.textContent = 'Bucaq -85° ilə +85° arasında olmalıdır!';
+      this.angleInputEl?.focus();
+      return false;
+    }
+
+    const isCorrect = Math.abs(val - this.trueAngleDeg) <= 1.8;
+    this.selectedAngleDeg = val;
+    this.previewAngleDeg = val;
+    this.hasSelectedAnswer = true;
+    this.selectedOption = { label: `${val}°`, angleDeg: val, isCorrect };
+    this.solvedCorrectly = isCorrect;
+    this.onSelectAngle(val, isCorrect);
+
+    if (isCorrect) {
+      this.audio.playLockConfirmed();
+      this.feedbackEl.className = 'bp-feedback ok';
+      this.feedbackEl.textContent = `DÜZGÜN (${val}°)! Atəş açılır...`;
+    } else {
+      const missM = Math.max(
+        1.2,
+        Math.abs(Math.tan(THREE.MathUtils.degToRad(val)) - Math.tan(THREE.MathUtils.degToRad(this.trueAngleDeg))) *
+          this.currentHorizDist
+      );
+      const dirText = val > this.trueAngleDeg ? 'yuxarı keçəcək' : 'aşağı düşəcək';
+      this.audio.playDryFire();
+      this.feedbackEl.className = 'bp-feedback err';
+      this.feedbackEl.textContent = `Səhv (${val}°): Atış ~${missM.toFixed(1)} m ${dirText}!`;
+    }
+
+    this.onSubmitFire?.();
+    return true;
   }
 
   _init3DBarrelPreview() {
@@ -166,9 +263,20 @@ export class BallisticPanel {
       this.solvedCorrectly = false;
       this.hasSelectedAnswer = false;
       this.selectedOption = null;
+      this.previewAngleDeg = null;
+      this.currentHorizDist = Number(dispX) || 20;
+      this.currentMode = mathSpec?.mode || (targetType === 'orbit' ? 'radian' : 'angle');
       this.trueAngleDeg = mathSpec ? mathSpec.trueAngleDeg : (fixedAngleDeg ?? angleDeg);
       this.selectedAngleDeg = 0;
       this.onSelectAngle(0, false);
+      if (this.angleInputEl) {
+        this.angleInputEl.value = '';
+        if (!document.pointerLockElement) {
+          setTimeout(() => {
+            if (this.isOpen) this.angleInputEl?.focus();
+          }, 30);
+        }
+      }
 
       if (mathSpec) {
         this.modeEl.textContent = mathSpec.unknownLabel || 'TRİQONOMETRİYA';
@@ -204,6 +312,11 @@ export class BallisticPanel {
     this.hasSelectedAnswer = false;
     this.selectedOption = null;
     this.solvedCorrectly = false;
+    this.previewAngleDeg = null;
+    if (this.angleInputEl) {
+      this.angleInputEl.value = '';
+      this.angleInputEl.blur();
+    }
     this.panelEl.classList.add('hidden');
   }
 
@@ -404,6 +517,7 @@ export class BallisticPanel {
     if (!opt) return false;
 
     this.selectedAngleDeg = opt.angleDeg;
+    this.previewAngleDeg = opt.angleDeg;
 
     const buttons = this.optionsEl.querySelectorAll('.bp-opt-btn');
     buttons.forEach((b, i) => {

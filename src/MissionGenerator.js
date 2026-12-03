@@ -436,17 +436,43 @@ export class InfiniteMissionGenerator {
     };
   }
 
+  _buildAdaptiveChallenge(category, level, horiz, heightDiff, hyp, ucItem, roleLabel) {
+    if (category === 'unitCircle') {
+      return this._buildTier3Challenge(horiz, heightDiff, hyp, ucItem, `${roleLabel} [ADAPTİV]`);
+    }
+    if (category === 'theorems') {
+      return this._buildTier4Challenge(level, horiz, heightDiff, hyp, `${roleLabel} [ADAPTİV]`);
+    }
+    if (category === 'ratios') {
+      // Nisbət tapşırığını məcburi et (variant % 3 !== 0)
+      this.seedCounter = 1;
+      return this._buildTier2Challenge(level, horiz, heightDiff, hyp, `${roleLabel} [ADAPTİV]`);
+    }
+    // angles
+    return this._buildTier1Challenge(level, `${roleLabel} [ADAPTİV]`);
+  }
+
   /**
-   * Müəyyən level üçün prosedural 3D missiya (əsas + yan düşmənlər) generasiya edir.
+   * Müəyyən level üçün prosedural 3D missiya (əsas + yan düşmənlər + adaptiv mövzu + hər 5-ci səviyyədə Boss) generasiya edir.
    */
-  generateMission(level = 1, playerPos = new THREE.Vector3(0, 0, 16)) {
+  generateMission(level = 1, playerPos = new THREE.Vector3(0, 0, 16), weakestCategory = null) {
     const tierInfo = this.getTierInfo(level);
     const tier = tierInfo.tier;
+    const isBossMission = level % 5 === 0;
+    const bossIndex = Math.floor(level / 5) % 3;
+    const bossLabels = [
+      'BOSS · HƏRƏKƏTLİ DRON DALĞASI',
+      'BOSS · İKİ QÜLLƏ TRİANGULYASİYASI',
+      'BOSS · VAXT MƏHDUDİYYƏTLİ MÜDAFİƏ',
+    ];
 
     // Yan düşmən sayı və rejimi
     let sideCount = 0;
     let sideMode = 'none';
-    if (tier === 1) {
+    if (isBossMission) {
+      sideCount = 2;
+      sideMode = 'mandatory';
+    } else if (tier === 1) {
       sideCount = level >= 4 ? 1 : 0;
       sideMode = sideCount > 0 ? 'optional' : 'none';
     } else if (tier === 2) {
@@ -457,11 +483,14 @@ export class InfiniteMissionGenerator {
       sideMode = level % 3 === 0 ? 'optional' : 'mandatory';
     }
 
-    // Külək vektoru (Tier 2+)
+    // Külək vektoru (Tier 2+ və ya Boss)
     const windAngleObj = pickRandom(UNIT_CIRCLE_ANGLES);
     const wind = {
-      active: tier >= 2,
-      speed: tier >= 2 ? Number((5.5 + Math.min(10, level * 0.35) + Math.random() * 1.5).toFixed(1)) : 0,
+      active: tier >= 2 || isBossMission,
+      speed:
+        tier >= 2 || isBossMission
+          ? Number((5.5 + Math.min(10, level * 0.35) + Math.random() * 1.5).toFixed(1))
+          : 0,
       angleObj: windAngleObj,
     };
 
@@ -469,8 +498,8 @@ export class InfiniteMissionGenerator {
 
     // 1. Yan düşmənlər (qayalıqlar, kənar qüllələr, damlar, dronlar)
     const flankAnchors = [
-      { dx: -24, dz: -26, dy: 5.5, kind: 'turret', name: 'Sol Qüllə Gözətçisi' },
-      { dx: 26, dz: -30, dy: 8.0, kind: 'soldier', name: 'Sağ Dam Snayperi' },
+      { dx: -24, dz: -26, dy: 5.5, kind: isBossMission && bossIndex === 0 ? 'drone' : 'turret', name: isBossMission && bossIndex === 1 ? 'Qərb Qüllə Müdafiəçisi' : 'Sol Qüllə Gözətçisi' },
+      { dx: 26, dz: -30, dy: 8.0, kind: isBossMission && bossIndex === 0 ? 'drone' : 'soldier', name: isBossMission && bossIndex === 1 ? 'Şərq Qüllə Müdafiəçisi' : 'Sağ Dam Snayperi' },
       { dx: -34, dz: -46, dy: 10.5, kind: 'drone', name: 'Kəşfiyyat Dronu' },
     ];
 
@@ -486,9 +515,11 @@ export class InfiniteMissionGenerator {
       const ucItem = UNIT_CIRCLE_ANGLES[(level + i * 3) % UNIT_CIRCLE_ANGLES.length];
 
       let mathSpec;
-      if (tier === 1) {
+      if (!isBossMission && weakestCategory && i === 0) {
+        mathSpec = this._buildAdaptiveChallenge(weakestCategory, level + i, horiz, dy, hyp, ucItem, anchor.name);
+      } else if (tier === 1 && !isBossMission) {
         mathSpec = this._buildTier1Challenge(level + i, anchor.name);
-      } else if (tier === 2) {
+      } else if (tier === 2 || (isBossMission && tier === 1)) {
         mathSpec = this._buildTier2Challenge(level + i, horiz, dy, hyp, anchor.name);
       } else if (tier === 3) {
         mathSpec = this._buildTier3Challenge(horiz, dy, hyp, ucItem, anchor.name);
@@ -507,7 +538,7 @@ export class InfiniteMissionGenerator {
           yOffset: dy,
           z: playerPos.z + dz,
         },
-        patrolAmp: tier >= 3 ? 2.6 : tier === 2 ? 1.4 : 0,
+        patrolAmp: isBossMission ? 2.8 : tier >= 3 ? 2.6 : tier === 2 ? 1.4 : 0,
         shielded: false,
         mathSpec,
       });
@@ -515,55 +546,57 @@ export class InfiniteMissionGenerator {
 
     // 2. Əsas Hədəf (Primary Target)
     const primDistZ = -(24 + Math.min(48, level * 1.4));
-    const primDistX = tier === 1 ? ((level % 3) - 1) * 12 : Math.round((Math.random() - 0.5) * 32);
+    const primDistX = tier === 1 && !isBossMission ? ((level % 3) - 1) * 12 : Math.round((Math.random() - 0.5) * 32);
     const primY =
-      tier === 1
+      tier === 1 && !isBossMission
         ? Number((Math.hypot(primDistX, primDistZ) * Math.tan(THREE.MathUtils.degToRad(STANDARD_ANGLES[(level - 1) % 3].deg))).toFixed(1))
-        : Number((7.5 + Math.min(18, level * 0.45) + Math.random() * 4).toFixed(1));
+        : Number((8.5 + Math.min(18, level * 0.45) + Math.random() * 4).toFixed(1));
 
     const primHoriz = Math.hypot(primDistX, primDistZ);
     const primHyp = Math.hypot(primHoriz, primY);
     const primUc = UNIT_CIRCLE_ANGLES[(level * 5) % UNIT_CIRCLE_ANGLES.length];
 
     let primMath;
-    if (tier === 1) {
+    if (!isBossMission && weakestCategory && Math.random() < 0.65) {
+      primMath = this._buildAdaptiveChallenge(weakestCategory, level, primHoriz, primY, primHyp, primUc, 'Əsas Hədəf');
+    } else if (tier === 1 && !isBossMission) {
       primMath = this._buildTier1Challenge(level, 'Əsas Hədəf');
-    } else if (tier === 2) {
-      primMath = this._buildTier2Challenge(level, primHoriz, primY, primHyp, 'Əsas Hədəf');
+    } else if (tier === 2 || (isBossMission && tier === 1)) {
+      primMath = this._buildTier2Challenge(level, primHoriz, primY, primHyp, isBossMission ? 'Komanda Boss Hədəfi' : 'Əsas Hədəf');
     } else if (tier === 3) {
-      primMath = this._buildTier3Challenge(primHoriz, primY, primHyp, primUc, 'Əsas Hədəf');
+      primMath = this._buildTier3Challenge(primHoriz, primY, primHyp, primUc, isBossMission ? 'Komanda Boss Hədəfi' : 'Əsas Hədəf');
     } else {
-      primMath = this._buildTier4Challenge(level, primHoriz, primY, primHyp, 'Komanda Kreyseri / Əsas Hədəf');
+      primMath = this._buildTier4Challenge(level, primHoriz, primY, primHyp, 'Komanda Kreyseri (Boss)');
     }
 
-    const primName =
-      tier === 4 && level % 5 === 0
-        ? 'Komanda Kreyseri (Boss)'
-        : tier >= 3
-          ? 'Əsas Orbit Reaktoru'
-          : 'Əsas Baza Radarı';
+    const primName = isBossMission
+      ? 'Komanda Kreyseri (Boss)'
+      : tier >= 3
+        ? 'Əsas Orbit Reaktoru'
+        : 'Əsas Baza Radarı';
 
     targets.push({
       id: `m${level}-primary`,
       role: 'primary',
       mandatory: true,
-      kind: tier === 4 && level % 5 === 0 ? 'boss' : tier >= 3 ? 'orbit' : 'primary',
+      kind: isBossMission ? 'boss' : tier >= 3 ? 'orbit' : 'primary',
       name: primName,
       worldPos: {
         x: playerPos.x + primDistX,
         yOffset: primY,
         z: playerPos.z + primDistZ,
       },
-      patrolAmp: tier >= 3 ? 2.2 : 0,
+      patrolAmp: isBossMission ? 3.0 : tier >= 3 ? 2.2 : 0,
       shielded: sideMode === 'mandatory' && sideCount > 0,
       mathSpec: primMath,
     });
 
-    // Dəqiq 1 cümləlik Təlimat mətni
     const firstSide = targets.find((t) => t.role === 'side');
     const primaryTarget = targets.find((t) => t.role === 'primary');
     let objectiveText = '';
-    if (sideMode === 'mandatory' && firstSide) {
+    if (isBossMission) {
+      objectiveText = `BOSS MƏRHƏLƏSİ (${bossLabels[bossIndex]}): 75 saniyə ərzində ${sideCount} qoruyucu yan hədəfi vurub qalxanı söndür, sonra Boss-u məhv et!`;
+    } else if (sideMode === 'mandatory' && firstSide) {
       objectiveText = `1. Əsas hədəfin qalxanını söndürmək üçün əvvəlcə ${sideCount} yan düşməni (${firstSide.name}, ${firstSide.mathSpec.trueAngleDeg}°) məhv et, sonra ${primName}-a atəş aç!`;
     } else if (sideMode === 'optional' && firstSide) {
       objectiveText = `Əsas hədəfi (${primName}) vur; istəsən kənardakı ${sideCount} bonus yan düşməni (${firstSide.name}) vuraraq əlavə XP qazan.`;
@@ -571,13 +604,16 @@ export class InfiniteMissionGenerator {
       objectiveText = `${primName}-ı nişan al (${primaryTarget.mathSpec.unknownLabel}) və düzgün hesablanmış bucaqla məhv et.`;
     }
 
+    const adaptiveTag = !isBossMission && weakestCategory ? ` · ADAPTİV MƏŞQ` : '';
+
     return {
       level,
       tier,
-      difficultyLabel: tierInfo.difficultyLabel,
-      tierTag: tierInfo.tierTag,
-      badgeText: `MİSSİYA #${level} • ${tierInfo.difficultyLabel}`,
-      timeLimit: tierInfo.timeLimit,
+      isBossMission,
+      difficultyLabel: isBossMission ? bossLabels[bossIndex] : `${tierInfo.difficultyLabel}${adaptiveTag}`,
+      tierTag: isBossMission ? 'BOSS' : tierInfo.tierTag,
+      badgeText: isBossMission ? `MİSSİYA #${level} • BOSS` : `MİSSİYA #${level} • ${tierInfo.difficultyLabel}`,
+      timeLimit: isBossMission ? 75 : tierInfo.timeLimit,
       sideMode,
       sideCount,
       objectiveText,

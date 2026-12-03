@@ -16,6 +16,7 @@ import { loadGameAssets } from './AssetLoader.js';
 import { PlayerAvatar } from './PlayerAvatar.js';
 import { MiniMap } from './MiniMap.js';
 import { ArsenalManager } from './ArsenalManager.js';
+import { SkillTracker } from './SkillTracker.js';
 
 // --- DOM Elementləri ---
 const menuOverlay = document.getElementById('menu-overlay');
@@ -186,15 +187,84 @@ let assetsReady = false;
 const audio = new AudioManager();
 const rifle = new SniperRifle();
 const trigVisualizer = new TrigonometryVisualizer(scene);
-const ballisticPanel = new BallisticPanel(audio, (deg, isCorrect) => {
-  rifle.setElevationAngle(deg);
-  if (isCorrect && ballisticCursorMode) {
-    showToast('DÜZGÜN! LÜLƏ BUCAĞI TƏNZİMLƏNDİ — ATƏŞ AÇIN!');
-    safeLockPointer();
+const ballisticPanel = new BallisticPanel(
+  audio,
+  (deg, isCorrect) => {
+    rifle.setElevationAngle(deg);
+    if (isCorrect && ballisticCursorMode) {
+      showToast('DÜZGÜN! LÜLƏ BUCAĞI TƏNZİMLƏNDİ — ATƏŞ AÇIN!');
+      safeLockPointer();
+    }
+  },
+  () => {
+    fireShot();
   }
-});
+);
 const unitCircleRadar = new UnitCircleRadar(scene);
 const miniMap = new MiniMap('minimap-canvas');
+const bigMiniMap = new MiniMap('big-map-canvas');
+bigMiniMap.rangeMeters = 105;
+const skillTracker = new SkillTracker();
+
+const missionMapModal = document.getElementById('mission-map-modal');
+const mapOpenBtn = document.getElementById('map-open-btn');
+const mapCloseBtn = document.getElementById('map-close-btn');
+const soundToggleBtn = document.getElementById('sound-toggle-btn');
+
+let isMapModalOpen = false;
+function toggleMissionMap(forceState = null) {
+  const next = forceState === null ? !isMapModalOpen : Boolean(forceState);
+  isMapModalOpen = next;
+  missionMapModal?.classList.toggle('hidden', !next);
+  if (next) {
+    ballisticCursorMode = true;
+    if (document.pointerLockElement) document.exitPointerLock();
+  } else {
+    ballisticCursorMode = false;
+  }
+}
+
+mapOpenBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  toggleMissionMap();
+});
+mapCloseBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  toggleMissionMap(false);
+  safeLockPointer();
+});
+
+skillTracker.openBtnEl?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (skillTracker.isOpen) {
+    skillTracker.close();
+    ballisticCursorMode = false;
+    safeLockPointer();
+  } else {
+    ballisticCursorMode = true;
+    skillTracker.open();
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+});
+skillTracker.closeBtnEl?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  skillTracker.close();
+  ballisticCursorMode = false;
+  safeLockPointer();
+});
+skillTracker.resetBtnEl?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  skillTracker.resetStats();
+  showToast('BACARIQ PROFİLİ SIFIRLANDI');
+});
+
+soundToggleBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  audio.init();
+  const muted = audio.toggleMute();
+  showToast(muted ? 'SƏS SÖNDÜRÜLDÜ' : 'SƏS AÇILDI');
+  updateHUD();
+});
 
 const windInfo = {
   active: false,
@@ -282,11 +352,39 @@ function selectActiveTarget(targetObj) {
 miniMap.setTargetClickHandler((t) => {
   selectActiveTarget(t);
 });
+bigMiniMap.setTargetClickHandler((t) => {
+  selectActiveTarget(t);
+  toggleMissionMap(false);
+  safeLockPointer();
+});
+
+function selectNextTarget() {
+  if (!world || !world.proceduralTargets || world.proceduralTargets.length === 0) return;
+  const aliveList = world.proceduralTargets.filter((t) => t.alive);
+  if (aliveList.length === 0) return;
+  const curIdx = aliveList.findIndex((t) => t.id === world.selectedTargetId);
+  const next = aliveList[(curIdx + 1) % aliveList.length];
+  selectActiveTarget(next);
+}
+
+function resetCameraToTargetOrForward() {
+  const active = world?.getSelectedTarget();
+  if (active) {
+    active.hitMesh.getWorldPosition(_vizTargetPos);
+    camera.lookAt(_vizTargetPos);
+  } else {
+    camera.rotation.set(0, 0, 0, 'YXZ');
+  }
+  showToast('KAMERA İLKİN VƏZİYYƏTƏ QAYTARILDI');
+}
 
 const missionManager = new MissionManager({
   onStartMission: (missionNum, isFreshRestart = false, missionData = null) => {
     audio.init();
     arsenal.close(false);
+    skillTracker.close();
+    toggleMissionMap(false);
+    gamification.resetMissionHintFlag();
     if (isFreshRestart) {
       score = 0;
       shotsFired = 0;
@@ -307,7 +405,9 @@ const missionManager = new MissionManager({
       playerCapsule.start.z
     );
 
-    const activeData = missionData || missionManager.prepareMission(missionNum, _playerBasePos);
+    const weakCat = skillTracker.getWeakestCategory()?.key || null;
+    const activeData =
+      missionData || missionManager.prepareMission(missionNum, _playerBasePos, weakCat);
     world.loadProceduralMission(activeData, _playerBasePos);
     world.resetAlerts();
 
@@ -405,7 +505,9 @@ function isGameplayActive() {
     !hud.classList.contains('hidden') &&
     menuOverlay.classList.contains('hidden') &&
     !missionManager.isBriefingOpen &&
-    !arsenal.isOpen
+    !arsenal.isOpen &&
+    !skillTracker.isOpen &&
+    !isMapModalOpen
   );
 }
 
@@ -499,7 +601,7 @@ function updateHUD() {
     ammoStatus.textContent = 'YENİLƏNİR...';
     ammoStatus.className = 'ammo-status warn';
   } else if (ammo === 0) {
-    ammoStatus.textContent = 'BOŞDUR — [R] BASIN';
+    ammoStatus.textContent = 'BOŞDUR — [F] DOLDUR';
     ammoStatus.className = 'ammo-status empty';
   } else if (fireCooldown > 0) {
     ammoStatus.textContent = 'ÇAXMAQ ÇƏKİLİR...';
@@ -509,7 +611,7 @@ function updateHUD() {
     ammoStatus.className = 'ammo-status';
   }
 
-  hudAudio.textContent = audio.muted ? 'Bağlı (M)' : 'Açıq (M)';
+  hudAudio.textContent = audio.muted ? 'Bağlı' : 'Açıq';
 }
 
 function flashHitmarker() {
@@ -890,38 +992,38 @@ function fireShot() {
     return;
   }
 
-  // SƏHV CAVAB: Güllə seçilən səhv bucaqla hədəfin üstündən və ya altından keçib yerə çırpılır + Düşmən AI əks-hücuma keçir!
+  // SƏHV CAVAB: 1.5s Miss-Cam mərminin hara düşdüyünü və neçə metr yayındığını göstərir + Düşmən AI əks-hücuma keçir!
   if (!ballisticPanel.solvedCorrectly) {
+    skillTracker.recordAttempt(ballisticPanel.currentMode, false);
     lockedTarget.hitMesh.getWorldPosition(_vizTargetPos);
     bulletSystem.launchMissedBullet({
       startPos: muzzlePos,
       targetWorldPos: _vizTargetPos,
       selectedAngleDeg: ballisticPanel.selectedOption?.angleDeg ?? 0,
       trueAngleDeg: ballisticPanel.trueAngleDeg,
-      onGroundImpact: (_endPos, overshoot) => {
+      camera,
+      onGroundImpact: (_endPos, overshoot, missDistM) => {
         gamification.recordMiss();
         if (world.triggerEnemyAlert(_playerBasePos)) {
           audio.playEnemyLockBeep();
         }
+        const mText = Number.isFinite(missDistM) ? ` (${missDistM.toFixed(1)} m yayınma)` : '';
         showToast(
           overshoot
-            ? 'SƏHV BUCAQ — GÜLLƏ HƏDƏFİN ÜSTÜNDƏN KEÇDİ! DÜŞMƏN HƏDƏF ALIR (4s)!'
-            : 'SƏHV BUCAQ — GÜLLƏ HƏDƏFİN ALTINDAN KEÇDİ! DÜŞMƏN HƏDƏF ALIR (4s)!'
+            ? `SƏHV BUCAQ${mText} — GÜLLƏ HƏDƏFİN ÜSTÜNDƏN KEÇDİ! DÜŞMƏN HƏDƏF ALIR!`
+            : `SƏHV BUCAQ${mText} — GÜLLƏ HƏDƏFİN ALTINDAN KEÇDİ! DÜŞMƏN HƏDƏF ALIR!`
         );
+      },
+      onMissCamFinish: () => {
+        if (ammo === 0 && !isReloading) reloadWeapon();
       },
     });
     updateHUD();
-    if (ammo === 0) {
-      setTimeout(() => {
-        if (ammo === 0 && !isReloading && !bulletSystem.isBulletCamActive()) {
-          reloadWeapon();
-        }
-      }, 600);
-    }
     return;
   }
 
   // DÜZGÜN CAVAB: Bullet Cam (0.5s Hit-Stop + Fırlanan Güllə + Partlayış + Kill-Banner)
+  skillTracker.recordAttempt(lockedTarget.mathSpec?.mode || ballisticPanel.currentMode, true);
   const hitTargetObj = lockedTarget;
   scopeOverlay.classList.add('hidden');
   crosshair.classList.add('hidden');
@@ -996,11 +1098,18 @@ function fireShot() {
       });
 
       if (procProg.missionComplete) {
-        audio.playRankUp();
+        audio.playMissionCompleteFanfare();
+        const pure = gamification.checkPureMathematicianBonus();
+        if (pure.awarded) {
+          score += pure.bonusPoints;
+          skillTracker.recordPureMathematician();
+          showToast(`SAF RİYAZİYYATÇI NİŞANI! +${pure.bonusPoints} XAL · +${pure.bonusXP} XP`);
+        }
         const nextLevel = missionManager.currentMission + 1;
+        const weakCat = skillTracker.getWeakestCategory()?.key || null;
         suppressPauseMenu = true;
         if (document.pointerLockElement) document.exitPointerLock();
-        missionManager.showBriefing(nextLevel, null, _playerBasePos);
+        missionManager.showBriefing(nextLevel, null, _playerBasePos, weakCat);
         return;
       }
 
@@ -1097,7 +1206,7 @@ controls.addEventListener('lock', () => {
 });
 
 controls.addEventListener('unlock', () => {
-  if (ballisticCursorMode || arsenal.isOpen) {
+  if (ballisticCursorMode || arsenal.isOpen || skillTracker.isOpen || isMapModalOpen) {
     Object.keys(keyStates).forEach((k) => {
       keyStates[k] = false;
     });
@@ -1125,24 +1234,39 @@ controls.addEventListener('unlock', () => {
 });
 
 document.addEventListener('keydown', (e) => {
-  keyStates[e.code] = true;
+  const typingInInput = document.activeElement === ballisticPanel.angleInputEl;
+  if (!typingInInput) {
+    keyStates[e.code] = true;
+  }
 
   if (missionManager.isBriefingOpen && e.code === 'Enter') {
     missionManager.startCurrentMission();
     return;
   }
 
-  // Ballistik Hesablama Paneli açıqdırsa 1-4 və Tab idarəetməsi
-  if (ballisticPanel.isOpen) {
+  // Input sahəsində yazılarkən WASD/hərəkət qısayollarını blokla (Tab/Enter istisna olmaqla)
+  if (typingInInput) {
     if (e.code === 'Tab') {
       e.preventDefault();
-      if (controls.isLocked) {
-        ballisticCursorMode = true;
-        document.exitPointerLock();
-        showToast('KURSOR AÇILDI — PANELƏ KLİKLƏYİN VƏ YA [1–4] BASIN');
-      } else if (ballisticCursorMode) {
-        safeLockPointer();
-      }
+      selectNextTarget();
+    } else if (e.code === 'Escape') {
+      ballisticPanel.angleInputEl.blur();
+    }
+    return;
+  }
+
+  // [Tab] Növbəti hədəfə (yan düşmənlər <-> əsas hədəf) sürətli keçid
+  if (e.code === 'Tab' && !missionManager.isBriefingOpen && menuOverlay.classList.contains('hidden')) {
+    e.preventDefault();
+    selectNextTarget();
+    return;
+  }
+
+  // Ballistik Hesablama Paneli açıqdırsa 1-4 və Enter (Təsdiqlə və Atəş Aç)
+  if (ballisticPanel.isOpen) {
+    if (e.code === 'Enter') {
+      e.preventDefault();
+      ballisticPanel.submitAnswerAndFire();
       return;
     }
 
@@ -1151,10 +1275,7 @@ document.addEventListener('keydown', (e) => {
       const idx = Number(numMatch[1]) - 1;
       ballisticPanel.selectOption(idx);
       if (ballisticPanel.solvedCorrectly) {
-        showToast('DÜZGÜN! LÜLƏ BUCAĞI TƏNZİMLƏNDİ — ATƏŞ AÇIN!');
-        if (ballisticCursorMode) {
-          safeLockPointer();
-        }
+        showToast('DÜZGÜN! ATƏŞ ÜÇÜN [Enter] VƏ YA SOL KLİK BASIN!');
       }
       return;
     }
@@ -1173,10 +1294,16 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  if (arsenal.isOpen) return;
+  if (e.code === 'KeyM' && !missionManager.isBriefingOpen && menuOverlay.classList.contains('hidden')) {
+    toggleMissionMap();
+    if (!isMapModalOpen) safeLockPointer();
+    return;
+  }
+
+  if (arsenal.isOpen || skillTracker.isOpen || isMapModalOpen) return;
 
   if (e.code === 'KeyH' && (controls.isLocked || ballisticCursorMode || isGameplayActive())) {
-    gamification.toggleOrBuyHint(lockedTarget?.type || null);
+    gamification.toggleOrBuyHint(lockedTarget?.mathSpec?.mode || lockedTarget?.type || null);
     return;
   }
 
@@ -1189,6 +1316,11 @@ document.addEventListener('keydown', (e) => {
   }
 
   if (e.code === 'KeyR') {
+    resetCameraToTargetOrForward();
+    if (ammo === 0) reloadWeapon();
+  }
+
+  if (e.code === 'KeyF') {
     reloadWeapon();
   }
 
@@ -1197,12 +1329,6 @@ document.addEventListener('keydown', (e) => {
     scopeToggleActive = next;
     setAiming(next);
   }
-
-  if (e.code === 'KeyM') {
-    const muted = audio.toggleMute();
-    showToast(muted ? 'SƏS SÖNDÜRÜLDÜ' : 'SƏS AÇILDI');
-    updateHUD();
-  }
 });
 
 document.addEventListener('keyup', (e) => {
@@ -1210,7 +1336,7 @@ document.addEventListener('keyup', (e) => {
 });
 
 window.addEventListener('mousedown', (e) => {
-  if (arsenal.isOpen) return;
+  if (arsenal.isOpen || skillTracker.isOpen || isMapModalOpen) return;
   if (ballisticCursorMode && e.target === renderer.domElement) {
     safeLockPointer();
     return;
@@ -1516,6 +1642,11 @@ function animate() {
         lockProgress: scopeActive ? lockProgress : 0.65,
         isLocked: Boolean(lockedTarget),
         elapsedTime: performance.now() * 0.001,
+        previewAngleDeg: ballisticPanel.isOpen ? ballisticPanel.previewAngleDeg : null,
+        hideTrueAngle:
+          ballisticPanel.isOpen &&
+          !ballisticPanel.solvedCorrectly &&
+          (ballisticPanel.currentMode === 'angle' || ballisticPanel.currentMode === 'side'),
       });
     } else {
       trigVisualizer.hide();
@@ -1531,6 +1662,16 @@ function animate() {
       windInfo,
       elapsedTime: worldElapsedTime,
     });
+    if (isMapModalOpen) {
+      bigMiniMap.update({
+        playerPos: _playerBasePos,
+        cameraYaw: _camEuler.y,
+        world,
+        missionNumber: missionManager.currentMission,
+        windInfo,
+        elapsedTime: worldElapsedTime,
+      });
+    }
     skyDome.position.set(camera.position.x, 0, camera.position.z);
 
     postFX.render(deltaTime);

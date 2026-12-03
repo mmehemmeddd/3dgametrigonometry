@@ -80,6 +80,8 @@ export class TrigonometryVisualizer {
     this.horizLine = this._makeLine(this.colors.horizontal);
     this.vertLine = this._makeLine(this.colors.vertical);
     this.hypLine = this._makeLine(this.colors.hypotenuse);
+    this.previewLaserLine = this._makeLine(0xf59e0b);
+    this.previewLaserLine.visible = false;
   }
 
   _createGlowTubes() {
@@ -277,6 +279,8 @@ export class TrigonometryVisualizer {
     lockProgress,
     isLocked,
     elapsedTime,
+    previewAngleDeg = null,
+    hideTrueAngle = false,
   }) {
     this.group.visible = true;
 
@@ -346,9 +350,30 @@ export class TrigonometryVisualizer {
     const sign = angleDeg >= 0 ? '+' : '';
     this._drawHologramText(
       this.hypLabel,
-      `Məsafə (d): ${hypDist.toFixed(1)} m`,
-      `Bucaq: ${sign}${angleDeg.toFixed(1)}°`
+      `d = ${hypDist.toFixed(1)} m`,
+      hideTrueAngle ? 'Bucaq: θ = ?' : `Bucaq: ${sign}${angleDeg.toFixed(1)}°`
     );
+
+    // Real-Time Preview Laser Sight: oyuncu bucaq yazdıqda/seçdikdə hədəfə tam çatmayan önizləmə şüası
+    if (Number.isFinite(previewAngleDeg) && horizDist > 0.5) {
+      const hDirX = (this._vC.x - this._vA.x) / horizDist;
+      const hDirZ = (this._vC.z - this._vA.z) / horizDist;
+      const rad = THREE.MathUtils.degToRad(previewAngleDeg);
+      const rayLen = Math.min(20, horizDist * 0.65);
+      const pStart = this._p1.copy(this._vA).add(new THREE.Vector3(0, 1.35, 0));
+      const pEnd = this._p2.set(
+        pStart.x + hDirX * Math.cos(rad) * rayLen,
+        pStart.y + Math.sin(rad) * rayLen,
+        pStart.z + hDirZ * Math.cos(rad) * rayLen
+      );
+      const pAttr = this.previewLaserLine.geometry.attributes.position;
+      pAttr.setXYZ(0, pStart.x, pStart.y, pStart.z);
+      pAttr.setXYZ(1, pEnd.x, pEnd.y, pEnd.z);
+      pAttr.needsUpdate = true;
+      this.previewLaserLine.visible = true;
+    } else {
+      this.previewLaserLine.visible = false;
+    }
 
     // Dürbün baxış bucağında (FOV 20°) etiketlərin rahat görünməsi üçün hədəfə yaxın yerləşdirmə
     // Üfüqi katet etiketi: A -> B xəttinin hədəfə yaxın hissəsində (84%)

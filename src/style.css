@@ -1653,3 +1653,166 @@ input:focus {
   border-color: var(--trig-hyp);
   color: var(--trig-hyp);
 }
+
+/* Ballistik Input Sahəsi, Təsdiqlə Düyməsi, Stats və Böyük Missiya Xəritəsi */
+.sound-btn {
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.sound-btn:hover {
+  border-color: var(--focus-glow);
+  background: rgba(14, 165, 233, 0.2);
+}
+
+.bp-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#bp-angle-input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border-glass);
+  background: rgba(2, 6, 23, 0.65);
+  color: var(--text-main);
+  font-family: 'Consolas', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  user-select: text;
+}
+
+#bp-angle-input::placeholder {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.bp-submit-btn {
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: none;
+  background: var(--btn-primary);
+  color: var(--text-main);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, transform 0.08s ease;
+}
+
+.bp-submit-btn:hover {
+  background: var(--btn-primary-hover);
+}
+
+.bp-submit-btn:active {
+  transform: scale(0.97);
+}
+
+#stats-modal,
+#mission-map-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 46;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-modal-backdrop);
+  backdrop-filter: blur(12px);
+  padding: 20px;
+  pointer-events: auto;
+}
+
+.stats-card-modal {
+  width: min(560px, 100%);
+}
+
+.map-card-modal {
+  width: min(460px, 100%);
+}
+
+.stats-bars-list {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  margin: 12px 0 16px;
+}
+
+.stat-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stat-bar-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-main);
+}
+
+.stat-bar-head strong {
+  color: var(--focus-glow);
+}
+
+.stat-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+  overflow: hidden;
+}
+
+.stat-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.stats-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.big-map-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+#big-map-canvas {
+  width: 340px;
+  height: 340px;
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
+}
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 14px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.map-legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.dot-player { background: #10b981; }
+.dot-side { background: #f59e0b; border-radius: 2px !important; transform: rotate(45deg); }
+.dot-opt { background: #38bdf8; border-radius: 2px !important; transform: rotate(45deg); }
+.dot-prim { background: #ef4444; }

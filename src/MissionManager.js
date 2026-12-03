@@ -40,9 +40,13 @@ export class MissionManager {
     });
   }
 
-  prepareMission(level = this.currentMission, playerPos = null) {
+  prepareMission(level = this.currentMission, playerPos = null, weakestCategory = null) {
     this.currentMission = level;
-    this.currentMissionData = this.generator.generateMission(level, playerPos || undefined);
+    this.currentMissionData = this.generator.generateMission(
+      level,
+      playerPos || undefined,
+      weakestCategory
+    );
     return this.currentMissionData;
   }
 
@@ -85,9 +89,9 @@ export class MissionManager {
       </svg>`;
   }
 
-  showBriefing(level = this.currentMission, customState = null, playerPos = null) {
+  showBriefing(level = this.currentMission, customState = null, playerPos = null, weakestCategory = null) {
     this.currentMission = level;
-    const data = this.prepareMission(level, playerPos);
+    const data = this.prepareMission(level, playerPos, weakestCategory);
     this.isBriefingOpen = true;
     this.isFinished = false;
 

@@ -12,11 +12,12 @@ export class BulletSystem {
 
     this.bulletCam = {
       active: false,
-      phase: 'idle', // 'flying' | 'hitstop' | 'impact'
+      phase: 'idle', // 'flying' | 'hitstop' | 'impact' | 'returning'
       progress: 0,
       duration: 1.2,
       hitstopTimer: 0,
       impactTimer: 0,
+      returnTimer: 0,
       shakeIntensity: 0,
       startPos: new THREE.Vector3(),
       targetObj: null,
@@ -29,6 +30,19 @@ export class BulletSystem {
       onFinish: null,
     };
 
+    this.missCam = {
+      active: false,
+      phase: 'idle', // 'hold' | 'returning'
+      holdTimer: 0,
+      returnTimer: 0,
+      impactPos: new THREE.Vector3(),
+      targetWorldPos: new THREE.Vector3(),
+      savedCamPos: new THREE.Vector3(),
+      savedCamQuat: new THREE.Quaternion(),
+      savedFov: 75,
+      onFinish: null,
+    };
+
     this.missedBullets = [];
 
     this._createBulletCamActor();
@@ -37,6 +51,9 @@ export class BulletSystem {
     this._tmpDir = new THREE.Vector3();
     this._tmpRight = new THREE.Vector3();
     this._tmpUp = new THREE.Vector3(0, 1, 0);
+    this._tmpDesiredCam = new THREE.Vector3();
+    this._tmpLookMat = new THREE.Matrix4();
+    this._tmpLookQuat = new THREE.Quaternion();
   }
 
   _createBulletModel() {
@@ -129,7 +146,7 @@ export class BulletSystem {
   }
 
   isBulletCamActive() {
-    return this.bulletCam.active;
+    return this.bulletCam.active || this.missCam.active;
   }
 
   /**
@@ -182,7 +199,9 @@ export class BulletSystem {
     targetWorldPos,
     selectedAngleDeg,
     trueAngleDeg,
+    camera = null,
     onGroundImpact,
+    onMissCamFinish = null,
   }) {
     const { root, spinGroup } = this._createBulletModel();
     root.position.copy(startPos);
@@ -199,12 +218,10 @@ export class BulletSystem {
     const horizDist = Math.max(6, horizVec.length());
     const horizDir = horizVec.clone().normalize();
 
-    // Hədəf məsafəsində şaquli sapma (+ yuxarıdan, - aşağıdan)
     const missOffsetY = overshoot
       ? Math.min(9.5, 3.2 + angleDiff * 0.16)
       : -Math.min(7.5, 2.4 + angleDiff * 0.14);
 
-    // Düşmə nöqtəsi: yuxarıdan keçibsə hədəfdən irəlidə, aşağıdan keçibsə hədəfdən əvvəl
     const landingDist = overshoot
       ? Math.min(122, horizDist + 14 + angleDiff * 0.35)
       : Math.max(8, horizDist * 0.68);
@@ -214,7 +231,6 @@ export class BulletSystem {
     const landY = this.world.getTerrainHeight(landX, landZ);
     const endPos = new THREE.Vector3(landX, landY, landZ);
 
-    // Kvadratik Bezye idarə nöqtəsi (hədəfin üstündən və ya altından keçməsini təmin edir)
     const passPoint = targetWorldPos.clone();
     passPoint.y = Math.max(
       this.world.getTerrainHeight(targetWorldPos.x, targetWorldPos.z) + 0.4,
@@ -226,6 +242,19 @@ export class BulletSystem {
       : startPos.clone().lerp(endPos, 0.5).setY(Math.max(landY + 0.4, passPoint.y));
 
     const flightDuration = overshoot ? 0.82 : 0.56;
+
+    if (camera && !this.bulletCam.active && !this.missCam.active) {
+      this.missCam.active = true;
+      this.missCam.phase = 'flying';
+      this.missCam.holdTimer = 1.5;
+      this.missCam.returnTimer = 0.4;
+      this.missCam.impactPos.copy(endPos);
+      this.missCam.targetWorldPos.copy(targetWorldPos);
+      this.missCam.savedCamPos.copy(camera.position);
+      this.missCam.savedCamQuat.copy(camera.quaternion);
+      this.missCam.savedFov = camera.fov;
+      this.missCam.onFinish = onMissCamFinish;
+    }
 
     const trailGeo = new THREE.BufferGeometry();
     trailGeo.setAttribute(
@@ -250,6 +279,9 @@ export class BulletSystem {
       startPos: startPos.clone(),
       controlPos,
       endPos,
+      targetWorldPos: targetWorldPos.clone(),
+      followCam: Boolean(camera),
+      missDistanceM: endPos.distanceTo(targetWorldPos),
       progress: 0,
       duration: flightDuration,
       overshoot,
@@ -289,17 +321,72 @@ export class BulletSystem {
         this.world.spawnImpactSparks(mb.root.position, 0xffaa55, 1);
       }
 
+      if (mb.followCam && this.missCam.active && this.missCam.phase === 'flying') {
+        this._tmpDir.subVectors(mb.endPos, mb.root.position).normalize();
+        this._tmpRight.crossVectors(this._tmpDir, this._tmpUp).normalize();
+        this._tmpDesiredCam
+          .copy(mb.root.position)
+          .addScaledVector(this._tmpDir, -2.6)
+          .addScaledVector(this._tmpRight, 0.65)
+          .addScaledVector(this._tmpUp, 0.55);
+        camera.position.lerp(this._tmpDesiredCam, Math.min(1, deltaTime * 11));
+        camera.lookAt(mb.endPos);
+      }
+
       if (mb.progress >= 1) {
         this.world.spawnDust(mb.endPos, 1.35);
         this.audio.playWarningBuzzer();
         if (mb.onGroundImpact) {
-          mb.onGroundImpact(mb.endPos, mb.overshoot);
+          mb.onGroundImpact(mb.endPos, mb.overshoot, mb.missDistanceM);
+        }
+        if (mb.followCam && this.missCam.active) {
+          this.missCam.phase = 'hold';
+          this.missCam.holdTimer = 1.5;
         }
         this.scene.remove(mb.root);
         this.scene.remove(mb.trailLine);
         mb.trailLine.geometry.dispose();
         mb.trailLine.material.dispose();
         this.missedBullets.splice(i, 1);
+      }
+    }
+
+    // 1.5 Saniyəlik Səhv Atış İzahı (Miss-Cam Hold + Hamar Geri Qayıtma)
+    const mc = this.missCam;
+    if (mc.active && !this.bulletCam.active) {
+      if (mc.phase === 'hold') {
+        mc.holdTimer -= deltaTime;
+        this._tmpDir.subVectors(mc.impactPos, mc.savedCamPos).normalize();
+        this._tmpRight.crossVectors(this._tmpDir, this._tmpUp).normalize();
+        this._tmpDesiredCam
+          .copy(mc.impactPos)
+          .addScaledVector(this._tmpDir, -5.2)
+          .addScaledVector(this._tmpRight, 1.4)
+          .addScaledVector(this._tmpUp, 2.2);
+        camera.position.lerp(this._tmpDesiredCam, Math.min(1, deltaTime * 6));
+        camera.lookAt(mc.impactPos);
+
+        if (mc.holdTimer <= 0) {
+          mc.phase = 'returning';
+          mc.returnTimer = 0.42;
+        }
+      } else if (mc.phase === 'returning') {
+        mc.returnTimer -= deltaTime;
+        const alpha = Math.min(1, deltaTime * 10);
+        camera.position.lerp(mc.savedCamPos, alpha);
+        camera.quaternion.slerp(mc.savedCamQuat, alpha);
+        camera.fov = THREE.MathUtils.lerp(camera.fov, mc.savedFov, alpha);
+        camera.updateProjectionMatrix();
+
+        if (mc.returnTimer <= 0) {
+          mc.active = false;
+          mc.phase = 'idle';
+          camera.position.copy(mc.savedCamPos);
+          camera.quaternion.copy(mc.savedCamQuat);
+          camera.fov = mc.savedFov;
+          camera.updateProjectionMatrix();
+          mc.onFinish?.();
+        }
       }
     }
 
@@ -334,11 +421,12 @@ export class BulletSystem {
       this._tmpDir.subVectors(bc.targetPos, this._tmpNext).normalize();
       this._tmpRight.crossVectors(this._tmpDir, this._tmpUp).normalize();
 
-      camera.position
+      this._tmpDesiredCam
         .copy(this._tmpNext)
         .addScaledVector(this._tmpDir, -1.55)
         .addScaledVector(this._tmpRight, 0.36)
         .addScaledVector(this._tmpUp, 0.18);
+      camera.position.lerp(this._tmpDesiredCam, Math.min(1, deltaTime * 14));
 
       const lookAhead = this._tmpPrev.copy(this._tmpNext).addScaledVector(this._tmpDir, 4.5);
       camera.lookAt(lookAhead);
@@ -406,6 +494,18 @@ export class BulletSystem {
       camera.lookAt(bc.targetPos);
 
       if (bc.impactTimer <= 0) {
+        bc.phase = 'returning';
+        bc.returnTimer = 0.38;
+      }
+    } else if (bc.phase === 'returning') {
+      bc.returnTimer -= deltaTime;
+      const alpha = Math.min(1, deltaTime * 11);
+      camera.position.lerp(bc.savedCamPos, alpha);
+      camera.quaternion.slerp(bc.savedCamQuat, alpha);
+      camera.fov = THREE.MathUtils.lerp(camera.fov, bc.savedFov, alpha);
+      camera.updateProjectionMatrix();
+
+      if (bc.returnTimer <= 0) {
         bc.active = false;
         bc.phase = 'idle';
         this.camTrailLine.visible = false;

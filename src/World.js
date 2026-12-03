@@ -1429,7 +1429,18 @@ export class World {
     );
 
     while (this.proceduralGroup.children.length > 0) {
-      this.proceduralGroup.remove(this.proceduralGroup.children[0]);
+      const rootChild = this.proceduralGroup.children[0];
+      rootChild.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.geometry?.dispose?.();
+          if (Array.isArray(obj.material)) {
+            obj.material.forEach((m) => m?.dispose?.());
+          } else {
+            obj.material?.dispose?.();
+          }
+        }
+      });
+      this.proceduralGroup.remove(rootChild);
     }
     this.proceduralTargets = [];
     this.selectedTargetId = null;
