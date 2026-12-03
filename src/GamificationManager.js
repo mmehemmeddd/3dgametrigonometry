@@ -180,6 +180,7 @@ export class GamificationManager {
 
     this.usedHintThisMission = true;
     this.hintTimer = 20;
+    this.audio.modalOpen?.();
     this.audio.playHintUnlock();
     this.hintModalEl.classList.remove('hidden');
 
@@ -197,8 +198,10 @@ export class GamificationManager {
   }
 
   hideHint() {
+    const wasOpen = this.hintModalEl && !this.hintModalEl.classList.contains('hidden');
     this.hintTimer = 0;
     this.hintModalEl?.classList.add('hidden');
+    if (wasOpen) this.audio.modalClose?.();
   }
 
   update(deltaTime) {
