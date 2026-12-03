@@ -123,6 +123,7 @@ export class GamificationManager {
 
   resetMissionHintFlag() {
     this.usedHintThisMission = false;
+    this.hideHint();
   }
 
   checkPureMathematicianBonus() {
@@ -170,37 +171,37 @@ export class GamificationManager {
   }
 
   /**
-   * [H] Formula və Vahid Çevrə köməkçisini açır/bağlayır. İpucu açılarsa Saf Riyaziyyatçı bonusu bağlanır.
+   * [H] Sağdan sürüşən Triqonometriya Köməkçisini açır/bağlayır.
+   * Açılarsa həmin missiyada maksimum 2 ulduz alınır ("Saf Riyaziyyatçı" bonusu da bağlanır).
    */
-  toggleOrBuyHint(contextType = null) {
-    if (!this.hintModalEl.classList.contains('hidden')) {
+  toggleOrBuyHint(_contextType = null) {
+    if (this.hintModalEl?.classList.contains('open')) {
       this.hideHint();
       return false;
     }
 
     this.usedHintThisMission = true;
-    this.hintTimer = 20;
+    this.hintTimer = 0;
     this.audio.modalOpen?.();
     this.audio.playHintUnlock();
-    this.hintModalEl.classList.remove('hidden');
+    this.hintModalEl?.classList.add('open');
+    this.hintModalEl?.setAttribute('aria-hidden', 'false');
 
-    if (contextType === 'orbit' || contextType === 'radian') {
-      this.hintActiveTipEl.innerHTML =
-        '<b>VAHİD ÇEVRƏ:</b> I Rüb (+,+), II Rüb (-,+), III Rüb (-,-), IV Rüb (+,-).';
-    } else {
-      this.hintActiveTipEl.innerHTML =
-        '<b>FORMULA KÖMƏKÇİSİ:</b> tan θ = Qarşı/Bitişik, sin θ = Qarşı/Hip, cos θ = Bitişik/Hip.';
+    if (this.hintActiveTipEl) {
+      this.hintActiveTipEl.textContent =
+        'Köməkçi açıqdır — bu missiyada maksimum 2 ulduz qazanıla bilər.';
     }
 
-    this.onToast?.('FORMULA KÖMƏKÇİSİ AÇILDI ("Saf Riyaziyyatçı" bonusu deaktiv)');
+    this.onToast?.('TRİQONOMETRİYA KÖMƏKÇİSİ AÇILDI (Maks. 2 Ulduz)');
     this.refreshUI();
     return true;
   }
 
   hideHint() {
-    const wasOpen = this.hintModalEl && !this.hintModalEl.classList.contains('hidden');
+    const wasOpen = this.hintModalEl?.classList.contains('open');
     this.hintTimer = 0;
-    this.hintModalEl?.classList.add('hidden');
+    this.hintModalEl?.classList.remove('open');
+    this.hintModalEl?.setAttribute('aria-hidden', 'true');
     if (wasOpen) this.audio.modalClose?.();
   }
 

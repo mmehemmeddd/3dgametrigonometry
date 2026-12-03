@@ -379,6 +379,7 @@ const arsenal = new ArsenalManager(audio, gamification, {
       victoryTimerId = null;
     }
     world?.resetAlerts();
+    gamification.hideHint();
     setAiming(false);
     resetLockOn();
     suppressPauseMenu = true;
@@ -1375,6 +1376,7 @@ function fireShot() {
         }
         suppressPauseMenu = true;
         ballisticCursorMode = true;
+        gamification.hideHint();
         if (document.pointerLockElement) document.exitPointerLock();
 
         // Hədəf məhv edildikdən 1 saniyə sonra mərkəzdə yığcam Victory Overlay aç
@@ -1386,8 +1388,11 @@ function fireShot() {
             missionShotsFired > 0
               ? Math.min(100, Math.round((missionShotsHit / missionShotsFired) * 100))
               : 100;
-          const starCount =
+          let starCount =
             accPct >= 90 && arsenal.hp >= 75 ? 3 : accPct >= 60 && arsenal.hp >= 40 ? 2 : 1;
+          if (gamification.usedHintThisMission && starCount > 2) {
+            starCount = 2; // Formula köməkçisi açılıbsa maksimum 2 ulduz
+          }
           if (voStarsEl) voStarsEl.textContent = '★'.repeat(starCount) + '☆'.repeat(3 - starCount);
           if (voComboEl) voComboEl.textContent = `${missionBestCombo}x · +${missionBonusXP} XP`;
           if (voAccuracyEl) voAccuracyEl.textContent = `${accPct}%`;
