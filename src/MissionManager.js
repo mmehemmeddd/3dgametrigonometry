@@ -95,7 +95,14 @@ export class MissionManager {
     this.isBriefingOpen = true;
     this.isFinished = false;
 
-    if (customState === 'timeout') {
+    if (customState === 'defeat') {
+      this.briefBadgeEl.textContent = `CAN BİTDİ (0 HP) • MİSSİYA #${level}`;
+      this.briefTitleEl.textContent = 'MƏĞLUB OLDUN';
+      this.briefObjEl.textContent = 'Düşmən əks-hücumu canını bitirdi. Yenidən cəhd et!';
+      this.briefDiagramEl.innerHTML = this._buildBriefingSvg(data);
+      this.briefReminderEl.textContent = `Düstur: ${data.reminderFormula}`;
+      this.briefBtnEl.textContent = 'MƏĞLUB OLDUN — YENİDƏN CƏHD ET';
+    } else if (customState === 'timeout') {
       this.briefBadgeEl.textContent = `VAXT BİTDİ • MİSSİYA #${level}`;
       this.briefTitleEl.textContent = 'KOMANDA KREYSERİ QAÇDI!';
       this.briefObjEl.textContent = data.objectiveText;

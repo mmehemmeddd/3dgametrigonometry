@@ -47,12 +47,12 @@ const aiAlertText = document.getElementById('ai-alert-text');
 const killBanner = document.getElementById('kill-banner');
 const killBannerSub = document.getElementById('kill-banner-sub');
 
-// --- Səhnə, Kamera və Renderer ---
+// --- Səhnə, Kamera və Renderer (Dərin Kosmik Bənövşəyi-Göy Səma & Arcade-Tactical İşıqlandırma) ---
 const scene = new THREE.Scene();
-const skyColor = new THREE.Color(0x6fa6d1);
-const fogColor = new THREE.Color(0xc9ba9e); // Üfüqdə qızılı-mavi atmosferik duman
+const skyColor = new THREE.Color(0x0c0924);
+const fogColor = new THREE.Color(0x1f144b);
 scene.background = skyColor;
-scene.fog = new THREE.FogExp2(fogColor.getHex(), 0.0044);
+scene.fog = new THREE.FogExp2(fogColor.getHex(), 0.0038);
 
 const NORMAL_FOV = 75;
 const SCOPE_FOV = 20;
@@ -77,15 +77,15 @@ document.getElementById('app').prepend(renderer.domElement);
 
 const postFX = new PostProcessingManager(renderer, scene, camera);
 
-// Üfüqdə qızılı-mavi atmosferik səma qübbəsi (Sky Dome)
+// Dərin kosmik bənövşəyi-göy atmosferik səma qübbəsi (Sky Dome)
 const skyDomeMat = new THREE.ShaderMaterial({
   side: THREE.BackSide,
   depthWrite: false,
   fog: false,
   uniforms: {
-    uTopColor: { value: new THREE.Color(0x2b6cb0) },
-    uHorizonColor: { value: new THREE.Color(0xe6be8a) },
-    uBottomColor: { value: new THREE.Color(0x6b7c8e) },
+    uTopColor: { value: new THREE.Color(0x08051a) },
+    uHorizonColor: { value: new THREE.Color(0x2e1b69) },
+    uBottomColor: { value: new THREE.Color(0x130b33) },
   },
   vertexShader: /* glsl */ `
     varying vec3 vWorldDir;
@@ -111,12 +111,12 @@ const skyDomeMat = new THREE.ShaderMaterial({
 const skyDome = new THREE.Mesh(new THREE.SphereGeometry(290, 24, 16), skyDomeMat);
 scene.add(skyDome);
 
-// --- Dinamik Günəş İşığı və Yumşaq Kölgələr ---
-const hemiLight = new THREE.HemisphereLight(0xdff1ff, 0x4f4a3c, 0.92);
+// --- Dinamik Kosmik İşıqlandırma və Yumşaq Kölgələr ---
+const hemiLight = new THREE.HemisphereLight(0xa5b4fc, 0x1e1b4b, 1.05);
 hemiLight.position.set(0, 80, 0);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xfff0d4, 2.35);
+const sunLight = new THREE.DirectionalLight(0xe0e7ff, 2.25);
 sunLight.position.set(60, 82, 42);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
@@ -130,11 +130,11 @@ sunLight.shadow.camera.bottom = -d;
 sunLight.shadow.bias = -0.0005;
 scene.add(sunLight);
 
-// Səmada parlayan Günəş diski (HDR Bloom)
+// Səmada parlayan Kosmik Günəş/Ay diski (HDR Bloom)
 const sunMesh = new THREE.Mesh(
   new THREE.SphereGeometry(7.8, 20, 20),
   new THREE.MeshBasicMaterial({
-    color: new THREE.Color(0xffe8a3).multiplyScalar(2.1),
+    color: new THREE.Color(0xa855f7).multiplyScalar(2.3),
     fog: false,
     toneMapped: false,
   })
@@ -142,7 +142,6 @@ const sunMesh = new THREE.Mesh(
 scene.add(sunMesh);
 
 function updateDynamicSun(elapsedTime) {
-  // Günəşin səmada yavaş hərəkəti (kölgələr və qızılı-mavi atmosfer)
   const cycle = elapsedTime * 0.035;
   const azimuth = 0.72 + Math.sin(cycle) * 0.55;
   const elevation = 0.58 + Math.cos(cycle * 0.7) * 0.24;
@@ -156,23 +155,15 @@ function updateDynamicSun(elapsedTime) {
   sunMesh.position.set(sx * 1.95, sy * 1.95, sz * 1.95);
 
   const warmth = Math.max(0, Math.min(1, (elevation - 0.32) / 0.55));
-  sunLight.color.setRGB(1.0, 0.85 + warmth * 0.11, 0.64 + warmth * 0.26);
-  sunLight.intensity = 1.9 + warmth * 0.55;
+  sunLight.color.setRGB(0.84 + warmth * 0.14, 0.85 + warmth * 0.1, 1.0);
+  sunLight.intensity = 2.0 + warmth * 0.45;
 
-  // Üfüqdə qızılı-mavi atmosferik duman və səma keçidi
-  skyDomeMat.uniforms.uTopColor.value.setRGB(
-    0.11 + warmth * 0.05,
-    0.31 + warmth * 0.14,
-    0.58 + warmth * 0.18
-  );
-  skyDomeMat.uniforms.uHorizonColor.value.setRGB(
-    0.96 - warmth * 0.08,
-    0.66 + warmth * 0.08,
-    0.34 + warmth * 0.18
-  );
+  // Dərin kosmik bənövşəyi-göy üfüq keçidi
+  skyDomeMat.uniforms.uTopColor.value.setRGB(0.04 + warmth * 0.02, 0.03 + warmth * 0.02, 0.13 + warmth * 0.05);
+  skyDomeMat.uniforms.uHorizonColor.value.setRGB(0.2 + warmth * 0.08, 0.12 + warmth * 0.06, 0.44 + warmth * 0.1);
   fogColor.copy(skyDomeMat.uniforms.uHorizonColor.value).lerp(
     skyDomeMat.uniforms.uTopColor.value,
-    0.42
+    0.45
   );
   scene.fog.color.copy(fogColor);
 }
@@ -319,6 +310,8 @@ let maxAmmo = 5;
 let ammo = 5;
 let heartbeatTimer = 0;
 let killBannerTimer = 0;
+let camShakeTimer = 0;
+let camShakeAmp = 0;
 
 function showKillBanner(titleText, subText) {
   if (!killBanner) return;
@@ -339,14 +332,11 @@ const arsenal = new ArsenalManager(audio, gamification, {
   },
   onHealthZero: () => {
     world?.resetAlerts();
-    arsenal.resetHealth();
-    playerCapsule.start.copy(SPAWN_START);
-    playerCapsule.end.copy(SPAWN_END);
-    camera.position.copy(SPAWN_END);
-    playerVelocity.set(0, 0, 0);
-    score = Math.max(0, score - 100);
-    updateHUD();
-    showToast('AĞIR YARALANDINIZ! BAŞLANĞIC MÖVQEYİNƏ TƏXLİYƏ OLUNDUNUZ (-100 XAL)');
+    setAiming(false);
+    resetLockOn();
+    suppressPauseMenu = true;
+    if (document.pointerLockElement) document.exitPointerLock();
+    missionManager.showBriefing(missionManager.currentMission, 'defeat', _playerBasePos);
   },
   onCloseRequest: () => {
     ballisticCursorMode = false;
@@ -1022,10 +1012,31 @@ function fireShot() {
     return;
   }
 
-  // SƏHV CAVAB: 1.5s Miss-Cam mərminin hara düşdüyünü və neçə metr yayındığını göstərir + Düşmən AI əks-hücuma keçir!
+  // SƏHV CAVAB: 1.5s Miss-Cam + 1 saniyə sonra düşmənin əks-hücumu (-25 HP, Camera Shake + Qırmızı Zərbə)
   if (!ballisticPanel.solvedCorrectly) {
     skillTracker.recordAttempt(ballisticPanel.currentMode, false);
-    lockedTarget.hitMesh.getWorldPosition(_vizTargetPos);
+    const attackerTarget = lockedTarget;
+    attackerTarget.hitMesh.getWorldPosition(_vizTargetPos);
+
+    // 1 saniyə sonra aktiv və ya yan düşmənin qırmızı/bənövşəyi cavab atəşi
+    setTimeout(() => {
+      if (!world || missionManager.isBriefingOpen) return;
+      const shooter =
+        (attackerTarget && attackerTarget.alive ? attackerTarget : null) ||
+        world.proceduralTargets.find((t) => t.alive) ||
+        world.getSelectedTarget();
+      if (!shooter || !shooter.alive) return;
+
+      const sPos = new THREE.Vector3();
+      shooter.hitMesh.getWorldPosition(sPos);
+      world.spawnCounterLaser(sPos, playerCapsule.end);
+      arsenal.applyCounterDamage(25);
+      camShakeTimer = 0.4;
+      camShakeAmp = 0.24;
+      postFX.triggerAberration(0.015);
+      showToast('DÜŞMƏN ƏKS-HÜCUMU! -25 HP');
+    }, 1000);
+
     bulletSystem.launchMissedBullet({
       startPos: muzzlePos,
       targetWorldPos: _vizTargetPos,
@@ -1034,14 +1045,11 @@ function fireShot() {
       camera,
       onGroundImpact: (_endPos, overshoot, missDistM) => {
         gamification.recordMiss();
-        if (world.triggerEnemyAlert(_playerBasePos)) {
-          audio.playEnemyLockBeep();
-        }
         const mText = Number.isFinite(missDistM) ? ` (${missDistM.toFixed(1)} m yayınma)` : '';
         showToast(
           overshoot
-            ? `SƏHV BUCAQ${mText} — GÜLLƏ HƏDƏFİN ÜSTÜNDƏN KEÇDİ! DÜŞMƏN HƏDƏF ALIR!`
-            : `SƏHV BUCAQ${mText} — GÜLLƏ HƏDƏFİN ALTINDAN KEÇDİ! DÜŞMƏN HƏDƏF ALIR!`
+            ? `SƏHV BUCAQ${mText} — GÜLLƏ HƏDƏFİN ÜSTÜNDƏN KEÇDİ!`
+            : `SƏHV BUCAQ${mText} — GÜLLƏ HƏDƏFİN ALTINDAN KEÇDİ!`
         );
       },
       onMissCamFinish: () => {
@@ -1089,6 +1097,12 @@ function fireShot() {
       postFX.triggerAberration(0.011);
 
       const { gainedXP, mult } = gamification.recordAccurateHit(100);
+      if (gamification.streak > 0 && gamification.streak % 3 === 0) {
+        const healed = arsenal.healHp(15);
+        if (healed > 0) {
+          showToast(`3 ARDICIL DƏQİQ ATIŞ! +${healed} HP BƏRPA OLUNDU!`);
+        }
+      }
       const bonus = outcome.role === 'side' && !outcome.mandatory ? 150 : 50;
       const totalPoints = ((outcome.points || 150) + bonus) * mult;
       score += totalPoints;
@@ -1638,6 +1652,14 @@ function animate() {
 
     updateTPSCameraAndAvatar(deltaTime, isMoving, isSprinting);
 
+    if (camShakeTimer > 0) {
+      camShakeTimer = Math.max(0, camShakeTimer - deltaTime);
+      const s = camShakeAmp * (camShakeTimer / 0.4);
+      camera.position.x += (Math.random() - 0.5) * s;
+      camera.position.y += (Math.random() - 0.5) * s;
+      camera.position.z += (Math.random() - 0.5) * s;
+    }
+
     updateDynamicSun(worldElapsedTime);
     const aiStatus = world.update(
       worldDelta,
@@ -1645,9 +1667,11 @@ function animate() {
       _playerBasePos,
       playingNow || ballisticCursorMode ? playerCapsule.end : null,
       () => {
-        arsenal.applyDamage(24);
-        postFX.triggerAberration(0.012);
-        showToast('DÜŞMƏN ƏKS-ATƏŞİ! BETON SIĞINACAQ ARXASINA KEÇİN!');
+        arsenal.applyCounterDamage(25);
+        camShakeTimer = 0.4;
+        camShakeAmp = 0.24;
+        postFX.triggerAberration(0.014);
+        showToast('DÜŞMƏN ƏKS-ATƏŞİ! -25 HP');
       }
     );
 
@@ -1741,10 +1765,9 @@ async function initGameAssets() {
 
     if (assets.envMap) {
       scene.environment = assets.envMap;
-      scene.environmentIntensity = 0.85;
-      scene.background = assets.envMap;
-      scene.backgroundBlurriness = 0.03;
-      skyDome.visible = false;
+      scene.environmentIntensity = 0.72;
+      // Kosmik bənövşəyi-göy SkyDome səmanı saxla, HDRI əksetmələrini isə aktiv tut
+      skyDome.visible = true;
     }
 
     world = new World(scene, assets);

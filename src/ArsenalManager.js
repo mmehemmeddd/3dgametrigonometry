@@ -174,17 +174,11 @@ export class ArsenalManager {
   }
 
   /**
-   * Düşmən əks-hücumunda Zireh və Canı azaldır.
+   * Düşmən əks-hücumunda birbaşa 25 HP azaldır və 0.4s qırmızı zərbə effekti yaradır.
    */
-  applyDamage(rawAmount = 25) {
-    let remaining = rawAmount;
-    if (this.armor > 0) {
-      const absorbed = Math.min(this.armor, Math.round(rawAmount * 0.65));
-      this.armor -= absorbed;
-      remaining = Math.max(4, rawAmount - absorbed);
-    }
-    this.hp = Math.max(0, this.hp - remaining);
-    this.damageFlashTimer = 0.7;
+  applyCounterDamage(amount = 25) {
+    this.hp = Math.max(0, this.hp - amount);
+    this.damageFlashTimer = 0.4;
     this.audio.playEnemyShot();
     this.audio.playPlayerHit();
     this.refreshUI();
@@ -192,7 +186,18 @@ export class ArsenalManager {
     if (this.hp <= 0) {
       this.onHealthZero?.();
     }
-    return { hp: this.hp, armor: this.armor };
+    return { hp: this.hp };
+  }
+
+  healHp(amount = 15) {
+    const prev = this.hp;
+    this.hp = Math.min(this.maxHp, this.hp + amount);
+    this.refreshUI();
+    return this.hp - prev;
+  }
+
+  applyDamage(rawAmount = 25) {
+    return this.applyCounterDamage(rawAmount);
   }
 
   resetHealth() {
@@ -215,8 +220,8 @@ export class ArsenalManager {
       this.damageFlashTimer = Math.max(0, this.damageFlashTimer - deltaTime);
     }
     if (this.damageVignetteEl) {
-      const lowHpPulse = this.hp <= 45 ? 0.22 + 0.16 * Math.abs(Math.sin(performance.now() * 0.006)) : 0;
-      const flashAlpha = (this.damageFlashTimer / 0.7) * 0.75;
+      const lowHpPulse = this.hp <= 25 ? 0.2 + 0.14 * Math.abs(Math.sin(performance.now() * 0.006)) : 0;
+      const flashAlpha = (this.damageFlashTimer / 0.4) * 0.85;
       const opacity = Math.max(lowHpPulse, flashAlpha);
       this.damageVignetteEl.style.opacity = opacity.toFixed(3);
     }

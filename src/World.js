@@ -1797,6 +1797,31 @@ export class World {
     this.tracers.push({ mesh, life: 0.14, maxLife: 0.14 });
   }
 
+  /**
+   * Səhv cavabdan 1s sonra düşmənin oyunçuya atdığı parlaq qırmızı/bənövşəyi lazer/mərmi şüası
+   */
+  spawnCounterLaser(startPos, endPos) {
+    const dist = startPos.distanceTo(endPos);
+    if (dist < 0.5) return;
+
+    const geo = new THREE.CylinderGeometry(0.055, 0.055, dist, 8);
+    geo.rotateX(Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0xf72585).multiplyScalar(2.8),
+      transparent: true,
+      opacity: 0.96,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(startPos).lerp(endPos, 0.5);
+    mesh.lookAt(endPos);
+    this.scene.add(mesh);
+
+    this.spawnImpactSparks(startPos, 0xf72585, 10);
+    this.tracers.push({ mesh, life: 0.28, maxLife: 0.28 });
+  }
+
   spawnImpactSparks(position, color = 0xffbe55, count = 12) {
     this.particleSystem.spawnSparks(position, color, count);
   }
