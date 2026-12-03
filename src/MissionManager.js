@@ -142,6 +142,7 @@ export class MissionManager {
   }
 
   startCurrentMission() {
+    const isFreshRestart = this.isFinished;
     if (this.isFinished) {
       this.currentMission = 1;
       this.isFinished = false;
@@ -150,7 +151,7 @@ export class MissionManager {
     this.bossTimeLeft = cfg.timeLimit || 0;
     this.isBriefingOpen = false;
     this.briefingOverlay.classList.add('hidden');
-    this.onStartMission(this.currentMission);
+    this.onStartMission(this.currentMission, isFreshRestart);
   }
 
   updateHUDProgress({ destroyed, total }) {

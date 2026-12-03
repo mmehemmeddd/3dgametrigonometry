@@ -19,6 +19,10 @@ export class TrigonometryVisualizer {
     this._vC = new THREE.Vector3();
     this._tmpMid = new THREE.Vector3();
     this._tmpDir = new THREE.Vector3();
+    this._rightVec = new THREE.Vector3();
+    this._p1 = new THREE.Vector3();
+    this._p2 = new THREE.Vector3();
+    this._p3 = new THREE.Vector3();
     this._up = new THREE.Vector3(0, 1, 0);
 
     this.colors = {
@@ -310,14 +314,14 @@ export class TrigonometryVisualizer {
       const cornerSize = Math.min(1.6, hLen * 0.25, absHeight * 0.35);
       const ySign = heightDiff >= 0 ? 1 : -1;
 
-      const p1 = this._vB.clone().addScaledVector(dirHoriz, cornerSize);
-      const p2 = p1.clone().add(new THREE.Vector3(0, ySign * cornerSize, 0));
-      const p3 = this._vB.clone().add(new THREE.Vector3(0, ySign * cornerSize, 0));
+      this._p1.copy(this._vB).addScaledVector(dirHoriz, cornerSize);
+      this._p2.copy(this._p1).setY(this._p1.y + ySign * cornerSize);
+      this._p3.copy(this._vB).setY(this._vB.y + ySign * cornerSize);
 
       const raAttr = this.rightAngleLine.geometry.attributes.position;
-      raAttr.setXYZ(0, p1.x, p1.y, p1.z);
-      raAttr.setXYZ(1, p2.x, p2.y, p2.z);
-      raAttr.setXYZ(2, p3.x, p3.y, p3.z);
+      raAttr.setXYZ(0, this._p1.x, this._p1.y, this._p1.z);
+      raAttr.setXYZ(1, this._p2.x, this._p2.y, this._p2.z);
+      raAttr.setXYZ(2, this._p3.x, this._p3.y, this._p3.z);
       raAttr.needsUpdate = true;
       this.rightAngleLine.visible = true;
     } else {
@@ -353,17 +357,17 @@ export class TrigonometryVisualizer {
     this.horizLabel.sprite.position.copy(this._tmpMid);
 
     // Hündürlük kateti etiketi: B -> C xətti üzərində, lakin dürbün çərçivəsində qalması üçün C-dən məhdud məsafədə
-    const rightVec = new THREE.Vector3().set(1, 0, 0).applyQuaternion(camera.quaternion);
+    this._rightVec.set(1, 0, 0).applyQuaternion(camera.quaternion);
     const maxVisibleDrop = distToCamC * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.28));
     const vertOffset = Math.min(absHeight * 0.48, maxVisibleDrop);
     this._tmpMid.copy(this._vC);
     this._tmpMid.y -= (heightDiff >= 0 ? 1 : -1) * Math.max(0.4, vertOffset);
-    this._tmpMid.addScaledVector(rightVec, Math.max(1.1, distToCamC * 0.032));
+    this._tmpMid.addScaledVector(this._rightVec, Math.max(1.1, distToCamC * 0.032));
     this.vertLabel.sprite.position.copy(this._tmpMid);
 
     // Hipotenuz (d) etiketi: A -> C xəttinin 78%-ində, sol-üst tərəfə azca sürüşdürülmüş
     this._tmpMid.lerpVectors(this._vA, this._vC, 0.78);
-    this._tmpMid.addScaledVector(rightVec, -Math.max(1.1, distToCamC * 0.032));
+    this._tmpMid.addScaledVector(this._rightVec, -Math.max(1.1, distToCamC * 0.032));
     this._tmpMid.y += Math.max(0.5, distToCamC * 0.014);
     this.hypLabel.sprite.position.copy(this._tmpMid);
 

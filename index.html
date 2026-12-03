@@ -383,7 +383,65 @@
           </div>
 
           <button id="start-btn" type="button">OYUNA BAŞLA</button>
+
+          <div class="menu-secondary-actions">
+            <button id="btn-how-to-play" type="button" class="menu-sec-btn">Necə Oynanılır?</button>
+            <button id="btn-trig-table" type="button" class="menu-sec-btn">Triqonometriya Cədvəli</button>
+          </div>
+
           <div class="menu-hint">Pauza üçün <b>ESC</b> düyməsini sıxın</div>
+        </div>
+
+        <!-- Necə Oynanılır? Modalı -->
+        <div id="howto-modal" class="menu-modal hidden">
+          <div class="modal-head">
+            <h2>NECƏ OYNANILIR?</h2>
+            <button type="button" class="modal-close-btn" data-close-modal="howto-modal">← Geri</button>
+          </div>
+          <ol class="howto-list">
+            <li><b>8x Snayper Dürbününü açın:</b> <code>Sağ Klik</code> və ya <code>E</code> düyməsi ilə kameranı zoom edin (<code>fov 75 → 20</code>) və <b>Slow-Motion</b> rejimini aktivləşdirin. Dürbünsüz atəş hədəfləri məhv etmir.</li>
+            <li><b>Hədəfə kilidlənin (Lock-on):</b> Nişangahı hədəfin üzərində saxlayın — 3D fəzada oyunçu ilə hədəf arasında neon <b>3D Düzbucaqlı Üçbucaq</b> və holoqram ölçüləri görünəcək.</li>
+            <li><b>Ballistik Paneli həll edin:</b> Sağda açılan paneldən düzgün yüksəliş bucağını (θ), triqonometrik nisbəti (sin / cos / tan) və ya Vahid Çevrə radianını (<code>1–4</code> düymələri və ya <code>Tab</code> + klik) seçin.</li>
+            <li><b>Atəş açın:</b> Düzgün cavabda <b>Bullet Cam</b> işə düşərək fırlanan güllə ilə hədəfi partladır; səhv cavabda güllə yayınıb yerə çırpılır və 1 Enerji Qalxanı itirilir.</li>
+            <li><b>XP, Kombo və İpucu:</b> Ardıcıl 3 dəqiq atışda <b>2x Hiper-Lazer</b> açılır. Çətinlik çəkdikdə <code>H</code> düyməsi ilə <code>50 XP</code> qarşılığında <b>Düstur İpucu</b> aça bilərsiniz.</li>
+          </ol>
+        </div>
+
+        <!-- Triqonometriya Cədvəli Modalı -->
+        <div id="trig-table-modal" class="menu-modal hidden">
+          <div class="modal-head">
+            <h2>TRİQONOMETRİYA CƏDVƏLİ</h2>
+            <button type="button" class="modal-close-btn" data-close-modal="trig-table-modal">← Geri</button>
+          </div>
+          <div class="trig-table-wrap">
+            <table class="trig-table">
+              <thead>
+                <tr>
+                  <th>Dərəcə</th>
+                  <th>Radian</th>
+                  <th>sin θ</th>
+                  <th>cos θ</th>
+                  <th>tan θ</th>
+                  <th>Rüb</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>0°</td><td>0</td><td>0</td><td>1</td><td>0</td><td>+cos</td></tr>
+                <tr><td>30°</td><td>π/6</td><td>1/2 (0.50)</td><td>√3/2 (0.87)</td><td>√3/3 (0.58)</td><td>I (+,+)</td></tr>
+                <tr><td>45°</td><td>π/4</td><td>√2/2 (0.71)</td><td>√2/2 (0.71)</td><td>1</td><td>I (+,+)</td></tr>
+                <tr><td>60°</td><td>π/3</td><td>√3/2 (0.87)</td><td>1/2 (0.50)</td><td>√3 (1.73)</td><td>I (+,+)</td></tr>
+                <tr><td>90°</td><td>π/2</td><td>1</td><td>0</td><td>∞</td><td>+sin</td></tr>
+                <tr><td>120°</td><td>2π/3</td><td>√3/2</td><td>-1/2</td><td>-√3</td><td>II (-,+)</td></tr>
+                <tr><td>135°</td><td>3π/4</td><td>√2/2</td><td>-√2/2</td><td>-1</td><td>II (-,+)</td></tr>
+                <tr><td>150°</td><td>5π/6</td><td>1/2</td><td>-√3/2</td><td>-√3/3</td><td>II (-,+)</td></tr>
+                <tr><td>180°</td><td>π</td><td>0</td><td>-1</td><td>0</td><td>-cos</td></tr>
+                <tr><td>225°</td><td>5π/4</td><td>-√2/2</td><td>-√2/2</td><td>1</td><td>III (-,-)</td></tr>
+                <tr><td>270°</td><td>3π/2</td><td>-1</td><td>0</td><td>∞</td><td>-sin</td></tr>
+                <tr><td>315°</td><td>7π/4</td><td>-√2/2</td><td>√2/2</td><td>-1</td><td>IV (+,-)</td></tr>
+                <tr><td>330°</td><td>11π/6</td><td>-1/2</td><td>√3/2</td><td>-√3/3</td><td>IV (+,-)</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
 
@@ -400,6 +458,6 @@
       </div>
     </div>
 
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="./src/main.js"></script>
   </body>
 </html>

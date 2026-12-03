@@ -146,8 +146,17 @@ let missionStartedOnce = false;
 let suppressPauseMenu = false;
 
 const missionManager = new MissionManager({
-  onStartMission: (missionNum) => {
+  onStartMission: (missionNum, isFreshRestart = false) => {
     audio.init();
+    if (isFreshRestart) {
+      score = 0;
+      shotsFired = 0;
+      shotsHit = 0;
+      playerCapsule.start.copy(SPAWN_START);
+      playerCapsule.end.copy(SPAWN_END);
+      playerVelocity.set(0, 0, 0);
+      gamification.reset();
+    }
     world.setActiveMission(missionNum);
     missionManager.updateHUDProgress(world.getMissionProgress(missionNum));
     ammo = MAX_AMMO;
@@ -467,7 +476,7 @@ function updateLockOn(deltaTime, scopeActive) {
       const hypDist = _playerBasePos.distanceTo(_vizTargetPos);
       const angleDeg = (Math.atan2(heightDiff, Math.max(0.001, horizDist)) * 180) / Math.PI;
       const unitCircleInfo =
-        foundTarget.type === 'orbit'
+        foundTarget.type === 'orbit' || foundTarget.type === 'bossGen'
           ? unitCircleRadar.getUnitCircleInfo(_playerBasePos, _vizTargetPos)
           : null;
 
@@ -737,8 +746,37 @@ function updateRangefinder() {
 }
 
 // --- Hadisə Dinləyiciləri ---
+const mainMenuCard = document.querySelector('#menu-overlay .menu-card');
+const howToBtn = document.getElementById('btn-how-to-play');
+const trigTableBtn = document.getElementById('btn-trig-table');
+const howToModal = document.getElementById('howto-modal');
+const trigTableModal = document.getElementById('trig-table-modal');
+
+function closeMenuModals() {
+  howToModal?.classList.add('hidden');
+  trigTableModal?.classList.add('hidden');
+  mainMenuCard?.classList.remove('hidden');
+}
+
+howToBtn?.addEventListener('click', () => {
+  mainMenuCard?.classList.add('hidden');
+  trigTableModal?.classList.add('hidden');
+  howToModal?.classList.remove('hidden');
+});
+
+trigTableBtn?.addEventListener('click', () => {
+  mainMenuCard?.classList.add('hidden');
+  howToModal?.classList.add('hidden');
+  trigTableModal?.classList.remove('hidden');
+});
+
+document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+  btn.addEventListener('click', closeMenuModals);
+});
+
 startBtn.addEventListener('click', () => {
   audio.init();
+  closeMenuModals();
   if (!missionStartedOnce) {
     missionStartedOnce = true;
     menuOverlay.classList.add('hidden');
@@ -861,10 +899,6 @@ document.addEventListener('keyup', (e) => {
 window.addEventListener('mousedown', (e) => {
   if (ballisticCursorMode && e.target === renderer.domElement) {
     controls.lock();
-    return;
-  }
-  if (e.code === 'KeyH' && (controls.isLocked || ballisticCursorMode)) {
-    gamification.toggleOrBuyHint(lockedTarget?.type || null);
     return;
   }
 
@@ -1032,7 +1066,7 @@ function animate() {
     let activeOrbitPos = null;
     if (scopeActive && activeVizTarget && activeVizTarget.alive) {
       activeVizTarget.hitMesh.getWorldPosition(_vizTargetPos);
-      if (activeVizTarget.type === 'orbit') {
+      if (activeVizTarget.type === 'orbit' || activeVizTarget.type === 'bossGen') {
         activeOrbitPos = _vizTargetPos;
       }
       trigVisualizer.update({

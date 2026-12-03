@@ -23,6 +23,7 @@ export class SniperRifle {
     this.breathPhase = 0;
     this.targetElevationDeg = 0;
     this.currentElevationDeg = 0;
+    this._targetPos = new THREE.Vector3();
 
     this._buildModel();
     this.root.add(this.rifleGroup);
@@ -334,7 +335,7 @@ export class SniperRifle {
     }
 
     // Hədəf mövqeyi: Hip-fire -> ADS arası keçid
-    const targetPos = new THREE.Vector3().lerpVectors(
+    this._targetPos.lerpVectors(
       this.hipPosition,
       this.adsPosition,
       adsFactor
@@ -348,9 +349,9 @@ export class SniperRifle {
     const breathY = Math.cos(this.breathPhase) * 0.0025 * (1 - adsFactor * 0.6);
 
     this.rifleGroup.position.set(
-      targetPos.x + walkBobX + breathX,
-      targetPos.y + walkBobY + breathY + reloadDipY,
-      targetPos.z + this.recoilZ
+      this._targetPos.x + walkBobX + breathX,
+      this._targetPos.y + walkBobY + breathY + reloadDipY,
+      this._targetPos.z + this.recoilZ
     );
 
     this.currentElevationDeg = THREE.MathUtils.lerp(

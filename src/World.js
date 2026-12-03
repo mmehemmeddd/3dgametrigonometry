@@ -1195,6 +1195,9 @@ export class World {
    */
   setActiveMission(missionNum) {
     this.activeMission = missionNum;
+    if (missionNum === 4) {
+      this.bossAngle = 0;
+    }
     if (this.bossAirship) {
       this.bossAirship.visible = missionNum === 4;
     }

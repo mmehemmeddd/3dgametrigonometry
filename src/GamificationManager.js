@@ -135,6 +135,15 @@ export class GamificationManager {
     return this.shields;
   }
 
+  reset() {
+    this.xp = 0;
+    this.maxXPReached = 0;
+    this.streak = 0;
+    this.shields = this.maxShields;
+    this.hideHint();
+    this.refreshUI();
+  }
+
   /**
    * XP xərcləyərək Vizual Düstur İpucunu açır.
    */

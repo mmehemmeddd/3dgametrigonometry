@@ -1265,5 +1265,130 @@ canvas {
   transform: translateY(-1px);
 }
 
+/* Başlanğıc Menyusu İkinci Dərəcəli Düymələr və Modallar */
+.menu-secondary-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.menu-sec-btn {
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(116, 192, 252, 0.32);
+  background: rgba(255, 255, 255, 0.05);
+  color: #d0ebff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+
+.menu-sec-btn:hover {
+  background: rgba(116, 192, 252, 0.16);
+  border-color: rgba(116, 192, 252, 0.65);
+  transform: translateY(-1px);
+}
+
+.menu-modal {
+  width: min(620px, 100%);
+  max-height: 86vh;
+  overflow-y: auto;
+  background: rgba(15, 21, 30, 0.96);
+  border: 1px solid rgba(116, 192, 252, 0.4);
+  border-radius: 18px;
+  padding: 24px 26px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  animation: toastPop 0.18s ease-out;
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.modal-head h2 {
+  font-size: 20px;
+  letter-spacing: 1px;
+  color: var(--accent-bright);
+}
+
+.modal-close-btn {
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.modal-close-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.howto-list {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #dee2e6;
+}
+
+.howto-list code {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--accent-bright);
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-family: 'Consolas', monospace;
+  font-size: 12px;
+}
+
+.trig-table-wrap {
+  overflow-x: auto;
+}
+
+.trig-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: 'Consolas', monospace;
+  font-size: 12.5px;
+}
+
+.trig-table th,
+.trig-table td {
+  padding: 8px 10px;
+  text-align: center;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.trig-table th {
+  color: #74c0fc;
+  font-size: 11px;
+  letter-spacing: 0.7px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.trig-table tbody tr:hover {
+  background: rgba(116, 192, 252, 0.08);
+}
+
+.trig-table td:first-child {
+  color: var(--accent-bright);
+  font-weight: 700;
+}
+
+.trig-table td:nth-child(2) {
+  color: #8ce99a;
+  font-weight: 700;
+}
+
+
 
 
