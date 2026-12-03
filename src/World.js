@@ -1212,6 +1212,7 @@ export class World {
         // Arxa plan əyləncə çəlləkləri/hədəfləri: diqqəti yayındırmamaq üçün gizli saxla
         t.alive = false;
         t.group.visible = false;
+        t.respawnTimer = Infinity;
       }
     }
   }

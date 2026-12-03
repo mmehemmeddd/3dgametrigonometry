@@ -181,7 +181,7 @@ const ballisticPanel = new BallisticPanel(audio, (deg, isCorrect) => {
   rifle.setElevationAngle(deg);
   if (isCorrect && ballisticCursorMode) {
     showToast('DÜZGÜN! LÜLƏ BUCAĞI TƏNZİMLƏNDİ — ATƏŞ AÇIN!');
-    controls.lock();
+    safeLockPointer();
   }
 });
 const bulletSystem = new BulletSystem(scene, world, audio);
@@ -206,6 +206,7 @@ const missionManager = new MissionManager({
       shotsHit = 0;
       playerCapsule.start.copy(SPAWN_START);
       playerCapsule.end.copy(SPAWN_END);
+      camera.position.copy(SPAWN_END);
       playerVelocity.set(0, 0, 0);
       gamification.reset();
     }
@@ -215,7 +216,7 @@ const missionManager = new MissionManager({
     isReloading = false;
     resetLockOn();
     updateHUD();
-    controls.lock();
+    safeLockPointer();
     showToast(`${missionManager.getMissionConfig(missionNum).name} BAŞLADI!`);
   },
 });
@@ -229,6 +230,7 @@ const SPAWN_START = new THREE.Vector3(0, 0.35, 16);
 const SPAWN_END = new THREE.Vector3(0, 1.55, 16);
 
 const playerCapsule = new Capsule(SPAWN_START.clone(), SPAWN_END.clone(), 0.35);
+camera.position.copy(SPAWN_END);
 const playerVelocity = new THREE.Vector3();
 const playerDirection = new THREE.Vector3();
 let playerOnFloor = false;
@@ -236,6 +238,25 @@ let playerOnFloor = false;
 // --- İdarəetmə (PointerLockControls) ---
 const controls = new PointerLockControls(camera, renderer.domElement);
 const keyStates = {};
+
+function safeLockPointer() {
+  try {
+    const res = renderer.domElement.requestPointerLock?.();
+    if (res && typeof res.catch === 'function') {
+      res.catch(() => {
+        menuOverlay.classList.add('hidden');
+        hud.classList.remove('hidden');
+        if (!isAiming) crosshair.classList.remove('hidden');
+        updateHUD();
+      });
+    }
+  } catch {
+    menuOverlay.classList.add('hidden');
+    hud.classList.remove('hidden');
+    if (!isAiming) crosshair.classList.remove('hidden');
+    updateHUD();
+  }
+}
 
 // --- Oyun Vəziyyəti ---
 let isAiming = false;
@@ -837,7 +858,7 @@ startBtn.addEventListener('click', () => {
     missionManager.showBriefing(1);
     return;
   }
-  controls.lock();
+  safeLockPointer();
 });
 
 controls.addEventListener('lock', () => {
@@ -897,7 +918,7 @@ document.addEventListener('keydown', (e) => {
         document.exitPointerLock();
         showToast('KURSOR AÇILDI — PANELƏ KLİKLƏYİN VƏ YA [1–4] BASIN');
       } else if (ballisticCursorMode) {
-        controls.lock();
+        safeLockPointer();
       }
       return;
     }
@@ -909,7 +930,7 @@ document.addEventListener('keydown', (e) => {
       if (ballisticPanel.solvedCorrectly) {
         showToast('DÜZGÜN! LÜLƏ BUCAĞI TƏNZİMLƏNDİ — ATƏŞ AÇIN!');
         if (ballisticCursorMode) {
-          controls.lock();
+          safeLockPointer();
         }
       }
       return;
@@ -952,7 +973,7 @@ document.addEventListener('keyup', (e) => {
 
 window.addEventListener('mousedown', (e) => {
   if (ballisticCursorMode && e.target === renderer.domElement) {
-    controls.lock();
+    safeLockPointer();
     return;
   }
 
@@ -1042,6 +1063,7 @@ function animate() {
     updateDynamicSun(worldElapsedTime);
     world.update(camWorldDelta, worldElapsedTime, _playerBasePos);
     bulletSystem.update(deltaTime, camera);
+    skyDome.position.set(camera.position.x, 0, camera.position.z);
     postFX.render(deltaTime);
   } else {
     // ADS (8x Dürbün) hamar keçidi və Slow-Motion zaman miqyası
@@ -1139,6 +1161,7 @@ function animate() {
     }
 
     unitCircleRadar.update(_playerBasePos, activeOrbitPos, worldElapsedTime);
+    skyDome.position.set(camera.position.x, 0, camera.position.z);
 
     postFX.render(deltaTime);
   }
