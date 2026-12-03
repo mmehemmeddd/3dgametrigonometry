@@ -1,6 +1,5 @@
 import './style.css';
 import * as THREE from 'three';
-import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
 import { Octree } from 'three/examples/jsm/math/Octree.js';
 import { Capsule } from 'three/examples/jsm/math/Capsule.js';
 import { AudioManager } from './AudioManager.js';
@@ -314,33 +313,82 @@ const playerVelocity = new THREE.Vector3();
 const playerDirection = new THREE.Vector3();
 let playerOnFloor = false;
 
-// --- İdarəetmə (PointerLockControls) ---
-const controls = new PointerLockControls(camera, renderer.domElement);
+// --- İdarəetmə (Səssiz PointerLock + Fallback Drag-Look) ---
+class PointerAimController {
+  constructor(cam, domElement) {
+    this.camera = cam;
+    this.domElement = domElement;
+    this.isLocked = false;
+    this.pointerSpeed = 1.0;
+    this._listeners = { lock: [], unlock: [] };
+    this._euler = new THREE.Euler(0, 0, 0, 'YXZ');
+    this._isDragging = false;
+
+    document.addEventListener('pointerlockchange', () => {
+      const nowLocked = document.pointerLockElement === this.domElement;
+      if (nowLocked !== this.isLocked) {
+        this.isLocked = nowLocked;
+        const list = this._listeners[nowLocked ? 'lock' : 'unlock'];
+        list.forEach((fn) => fn());
+      }
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!this.isLocked && !this._isDragging) return;
+      const sensitivity = 0.002 * this.pointerSpeed;
+      this._euler.setFromQuaternion(this.camera.quaternion, 'YXZ');
+      this._euler.y -= (e.movementX || 0) * sensitivity;
+      this._euler.x -= (e.movementY || 0) * sensitivity;
+      const halfPi = Math.PI / 2 - 0.05;
+      this._euler.x = Math.max(-halfPi, Math.min(halfPi, this._euler.x));
+      this.camera.quaternion.setFromEuler(this._euler);
+    });
+
+    this.domElement.addEventListener('mousedown', (e) => {
+      if (!this.isLocked && e.button === 0) this._isDragging = true;
+    });
+    window.addEventListener('mouseup', () => {
+      this._isDragging = false;
+    });
+  }
+
+  addEventListener(type, fn) {
+    if (this._listeners[type]) this._listeners[type].push(fn);
+  }
+}
+
+const controls = new PointerAimController(camera, renderer.domElement);
 const keyStates = {};
 
+function isGameplayActive() {
+  return (
+    !hud.classList.contains('hidden') &&
+    menuOverlay.classList.contains('hidden') &&
+    !missionManager.isBriefingOpen &&
+    !arsenal.isOpen
+  );
+}
+
 function safeLockPointer() {
-  if (navigator.webdriver || document.pointerLockEnabled === false) {
+  const showHudFallback = () => {
     menuOverlay.classList.add('hidden');
     hud.classList.remove('hidden');
     if (!isAiming) crosshair.classList.remove('hidden');
     updateHUD();
+  };
+  if (navigator.webdriver || document.pointerLockEnabled === false) {
+    showHudFallback();
     return;
   }
   try {
     const res = renderer.domElement.requestPointerLock?.();
     if (res && typeof res.catch === 'function') {
-      res.catch(() => {
-        menuOverlay.classList.add('hidden');
-        hud.classList.remove('hidden');
-        if (!isAiming) crosshair.classList.remove('hidden');
-        updateHUD();
-      });
+      res.catch(showHudFallback);
+    } else {
+      showHudFallback();
     }
   } catch {
-    menuOverlay.classList.add('hidden');
-    hud.classList.remove('hidden');
-    if (!isAiming) crosshair.classList.remove('hidden');
-    updateHUD();
+    showHudFallback();
   }
 }
 
@@ -699,7 +747,7 @@ function reloadWeapon() {
 }
 
 function fireShot() {
-  if (!controls.isLocked || isReloading || fireCooldown > 0 || bulletSystem.isBulletCamActive()) {
+  if (!(controls.isLocked || isGameplayActive()) || isReloading || fireCooldown > 0 || bulletSystem.isBulletCamActive()) {
     return;
   }
 
@@ -1070,12 +1118,12 @@ document.addEventListener('keydown', (e) => {
 
   if (arsenal.isOpen) return;
 
-  if (e.code === 'KeyH' && (controls.isLocked || ballisticCursorMode)) {
+  if (e.code === 'KeyH' && (controls.isLocked || ballisticCursorMode || isGameplayActive())) {
     gamification.toggleOrBuyHint(lockedTarget?.type || null);
     return;
   }
 
-  if (!controls.isLocked) return;
+  if (!controls.isLocked && !isGameplayActive()) return;
 
   if (e.code === 'Space' && playerOnFloor) {
     playerVelocity.y = 11.4;
@@ -1111,8 +1159,8 @@ window.addEventListener('mousedown', (e) => {
     return;
   }
 
-  if (!controls.isLocked) return;
-  if (e.button === 0) {
+  if (!controls.isLocked && !isGameplayActive()) return;
+  if (e.button === 0 && controls.isLocked) {
     fireShot();
   } else if (e.button === 2) {
     rightMouseDownAt = performance.now();
@@ -1137,7 +1185,7 @@ window.addEventListener('mouseup', (e) => {
     if (heldMs >= 220) {
       scopeToggleActive = false;
       setAiming(false);
-    } else if (controls.isLocked && !isReloading) {
+    } else if ((controls.isLocked || isGameplayActive()) && !isReloading) {
       scopeToggleActive = true;
       setAiming(true);
     }
@@ -1225,7 +1273,9 @@ function animate() {
     }
   }
 
-  if (arsenal.hp <= 45 && arsenal.hp > 0 && controls.isLocked && !inBulletCam) {
+  const activeInGame = controls.isLocked || isGameplayActive();
+
+  if (arsenal.hp <= 45 && arsenal.hp > 0 && activeInGame && !inBulletCam) {
     heartbeatTimer -= deltaTime;
     if (heartbeatTimer <= 0) {
       heartbeatTimer = 0.95;
@@ -1237,7 +1287,7 @@ function animate() {
 
   const bossTimedOut = missionManager.tickTimer(
     deltaTime,
-    !controls.isLocked || inBulletCam || arsenal.isOpen
+    !activeInGame || inBulletCam || arsenal.isOpen
   );
   if (bossTimedOut) {
     audio.playWarningBuzzer();
@@ -1269,8 +1319,9 @@ function animate() {
     skyDome.position.set(camera.position.x, 0, camera.position.z);
     postFX.render(deltaTime);
   } else {
-    // ADS (8x Dürbün) hamar keçidi və Slow-Motion zaman miqyası
-    const isPlayingActive = controls.isLocked || ballisticCursorMode;
+    // ADS (8x / 15x Dürbün) hamar keçidi və Slow-Motion zaman miqyası
+    const playingNow = controls.isLocked || isGameplayActive();
+    const isPlayingActive = playingNow || ballisticCursorMode;
     const targetAds = isAiming && isPlayingActive && !isReloading ? 1 : 0;
     adsFactor = THREE.MathUtils.lerp(adsFactor, targetAds, Math.min(1, deltaTime * 12));
 
@@ -1290,7 +1341,7 @@ function animate() {
     let isSprinting = false;
     const scopeActive = isPlayingActive && adsFactor > 0.72;
 
-    if (controls.isLocked) {
+    if (playingNow) {
       const moveState = handleMovementInput(playerDelta);
       isMoving = moveState.moving;
       isSprinting = moveState.isSprinting;
@@ -1351,7 +1402,7 @@ function animate() {
       worldDelta,
       worldElapsedTime,
       _playerBasePos,
-      controls.isLocked || ballisticCursorMode ? playerCapsule.end : null,
+      playingNow || ballisticCursorMode ? playerCapsule.end : null,
       () => {
         arsenal.applyDamage(24);
         postFX.triggerAberration(0.012);

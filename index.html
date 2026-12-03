@@ -148,96 +148,114 @@
 
       <!-- Canlı Oyun HUD Paneli -->
       <div id="hud" class="hidden">
-        <!-- PUBG Tərzi Dairəvi Taktiki Mini-Xəritə (Sol Yuxarı) -->
-        <div id="minimap-wrap">
-          <canvas id="minimap-canvas" width="164" height="164"></canvas>
-          <div class="minimap-caption">TAKTİKİ RADAR</div>
-        </div>
+        <div id="hud-top-shell">
+          <!-- PUBG Tərzi Dairəvi Taktiki Mini-Xəritə (Sol Yuxarı) -->
+          <div id="minimap-wrap">
+            <canvas id="minimap-canvas" width="164" height="164"></canvas>
+            <div class="minimap-caption">TAKTİKİ RADAR</div>
+          </div>
 
-        <div class="hud-top-left hud-with-minimap">
-          <div class="hud-card">
-            <span class="hud-label">XAL</span>
-            <span id="hud-score" class="hud-value">0</span>
-          </div>
-          <div class="hud-card">
-            <span class="hud-label">DƏQİQLİK</span>
-            <span id="hud-accuracy" class="hud-value">100%</span>
-          </div>
-          <div class="hud-card">
-            <span class="hud-label">QALAN HƏDƏF</span>
-            <span id="hud-targets" class="hud-value">3 / 3</span>
-          </div>
-          <div class="hud-card vitals-card">
-            <div class="vital-row">
-              <span class="hud-label">CAN</span>
-              <span id="hud-hp-val" class="vital-num">100 HP</span>
+          <div id="hud-top-rows">
+            <div class="hud-top-row">
+              <div class="hud-top-left">
+                <div class="hud-card">
+                  <span class="hud-label">XAL</span>
+                  <span id="hud-score" class="hud-value">0</span>
+                </div>
+                <div class="hud-card">
+                  <span class="hud-label">DƏQİQLİK</span>
+                  <span id="hud-accuracy" class="hud-value">100%</span>
+                </div>
+                <div class="hud-card">
+                  <span class="hud-label">QALAN HƏDƏF</span>
+                  <span id="hud-targets" class="hud-value">3 / 3</span>
+                </div>
+                <div class="hud-card vitals-card">
+                  <div class="vital-row">
+                    <span class="hud-label">CAN</span>
+                    <span id="hud-hp-val" class="vital-num">100 HP</span>
+                  </div>
+                  <div class="vital-track"><div id="hud-hp-fill" class="vital-fill" style="width:100%"></div></div>
+                  <div class="vital-row">
+                    <span class="hud-label">ZİREH</span>
+                    <span id="hud-armor-val" class="vital-num armor">50 ZİREH</span>
+                  </div>
+                  <div class="vital-track"><div id="hud-armor-fill" class="vital-fill armor" style="width:50%"></div></div>
+                </div>
+              </div>
+
+              <div class="hud-top-right">
+                <div class="hud-card">
+                  <span class="hud-label">MƏSAFƏ / BUCAQ</span>
+                  <span id="hud-trig" class="hud-value mono">-- m | --°</span>
+                </div>
+                <div class="hud-card">
+                  <span class="hud-label">KÜLƏK VEKTORU</span>
+                  <span id="hud-wind-val" class="hud-value mono">0.0 m/s (Sakit)</span>
+                </div>
+                <div class="hud-card">
+                  <span class="hud-label">SƏS</span>
+                  <span id="hud-audio" class="hud-value">Açıq (M)</span>
+                </div>
+                <div class="hud-card">
+                  <span class="hud-label">KADR (FPS)</span>
+                  <span id="hud-fps" class="hud-value">60</span>
+                </div>
+              </div>
             </div>
-            <div class="vital-track"><div id="hud-hp-fill" class="vital-fill" style="width:100%"></div></div>
-            <div class="vital-row">
-              <span class="hud-label">ZİREH</span>
-              <span id="hud-armor-val" class="vital-num armor">50 ZİREH</span>
+
+            <div class="hud-top-row">
+              <!-- Oyunlaşdırma HUD Paneli (Rütbə, XP, Kombo, Enerji Qalxanı, Düstur İpucu) -->
+              <div class="gamification-bar">
+                <div class="hud-card rank-card">
+                  <div class="rank-row">
+                    <span class="hud-label">RÜTBƏ</span>
+                    <span id="hud-rank-name" class="rank-badge">ƏSGƏR</span>
+                  </div>
+                  <div class="xp-track">
+                    <div id="hud-xp-fill" class="xp-fill" style="width: 0%"></div>
+                  </div>
+                  <span id="hud-xp-val" class="xp-text">0 XP · Növbəti: 150</span>
+                </div>
+
+                <div class="hud-card streak-card">
+                  <span class="hud-label">KOMBO (STREAK)</span>
+                  <div class="streak-row">
+                    <span id="hud-streak" class="hud-value">0 / 3</span>
+                    <span id="hud-hyper-badge" class="hyper-tag hidden">3x KOMBO</span>
+                  </div>
+                </div>
+
+                <div class="hud-card shield-card">
+                  <span class="hud-label">ENERJİ QALXANI</span>
+                  <div id="hud-shields" class="shield-pips">
+                    <span class="shield-pip active" title="Enerji Qalxanı">◆</span>
+                    <span class="shield-pip active" title="Enerji Qalxanı">◆</span>
+                    <span class="shield-pip active" title="Enerji Qalxanı">◆</span>
+                  </div>
+                </div>
+
+                <button id="hint-unlock-btn" type="button" class="hint-btn">
+                  <span>[H] DÜSTUR İPUCU</span>
+                  <small>-50 XP</small>
+                </button>
+
+                <button id="arsenal-open-btn" type="button" class="hint-btn arsenal-hud-btn">
+                  <span>[B] ARSENAL</span>
+                  <small>SİLAH &amp; ZİREH</small>
+                </button>
+              </div>
+
+              <!-- Missiya İrəliləyişi və Boss Taymeri -->
+              <div id="hud-mission-bar">
+                <div class="mb-hud-title" id="hud-mission-title">MİSSİYA 1 · TƏLİM</div>
+                <div class="mb-hud-progress" id="hud-mission-progress">Hədəf: 0 / 3</div>
+                <div id="hud-boss-timer-wrap" class="mb-boss-timer hidden">
+                  <span>BOSS VAXTI:</span>
+                  <strong id="hud-boss-timer">01:00</strong>
+                </div>
+              </div>
             </div>
-            <div class="vital-track"><div id="hud-armor-fill" class="vital-fill armor" style="width:50%"></div></div>
-          </div>
-        </div>
-
-        <!-- Oyunlaşdırma HUD Paneli (Rütbə, XP, Kombo, Enerji Qalxanı, Düstur İpucu) -->
-        <div class="gamification-bar">
-          <div class="hud-card rank-card">
-            <div class="rank-row">
-              <span class="hud-label">RÜTBƏ</span>
-              <span id="hud-rank-name" class="rank-badge">ƏSGƏR</span>
-            </div>
-            <div class="xp-track">
-              <div id="hud-xp-fill" class="xp-fill" style="width: 0%"></div>
-            </div>
-            <span id="hud-xp-val" class="xp-text">0 XP · Növbəti: 150</span>
-          </div>
-
-          <div class="hud-card streak-card">
-            <span class="hud-label">KOMBO (STREAK)</span>
-            <div class="streak-row">
-              <span id="hud-streak" class="hud-value">0 / 3</span>
-              <span id="hud-hyper-badge" class="hyper-tag hidden">3x KOMBO</span>
-            </div>
-          </div>
-
-          <div class="hud-card shield-card">
-            <span class="hud-label">ENERJİ QALXANI</span>
-            <div id="hud-shields" class="shield-pips">
-              <span class="shield-pip active" title="Enerji Qalxanı">◆</span>
-              <span class="shield-pip active" title="Enerji Qalxanı">◆</span>
-              <span class="shield-pip active" title="Enerji Qalxanı">◆</span>
-            </div>
-          </div>
-
-          <button id="hint-unlock-btn" type="button" class="hint-btn">
-            <span>[H] DÜSTUR İPUCU</span>
-            <small>-50 XP</small>
-          </button>
-
-          <button id="arsenal-open-btn" type="button" class="hint-btn arsenal-hud-btn">
-            <span>[B] ARSENAL</span>
-            <small>SİLAH &amp; ZİREH</small>
-          </button>
-        </div>
-
-        <div class="hud-top-right">
-          <div class="hud-card">
-            <span class="hud-label">MƏSAFƏ / BUCAQ</span>
-            <span id="hud-trig" class="hud-value mono">-- m | --°</span>
-          </div>
-          <div class="hud-card">
-            <span class="hud-label">KÜLƏK VEKTORU</span>
-            <span id="hud-wind-val" class="hud-value mono">0.0 m/s (Sakit)</span>
-          </div>
-          <div class="hud-card">
-            <span class="hud-label">SƏS</span>
-            <span id="hud-audio" class="hud-value">Açıq (M)</span>
-          </div>
-          <div class="hud-card">
-            <span class="hud-label">KADR (FPS)</span>
-            <span id="hud-fps" class="hud-value">60</span>
           </div>
         </div>
 
@@ -254,16 +272,6 @@
         </div>
 
         <div id="toast-feed"></div>
-
-        <!-- Yuxarı Mərkəz Missiya İrəliləyişi və Boss Taymeri -->
-        <div id="hud-mission-bar">
-          <div class="mb-hud-title" id="hud-mission-title">MİSSİYA 1 · TƏLİM</div>
-          <div class="mb-hud-progress" id="hud-mission-progress">Hədəf: 0 / 3</div>
-          <div id="hud-boss-timer-wrap" class="mb-boss-timer hidden">
-            <span>BOSS VAXTI:</span>
-            <strong id="hud-boss-timer">01:30</strong>
-          </div>
-        </div>
 
         <!-- Vizual Düstur İpucu Paneli (XP ilə açılır) -->
         <aside id="formula-hint-modal" class="hidden" aria-label="Vizual Düstur İpucu">
@@ -421,29 +429,31 @@
           </div>
         </div>
 
-        <div class="hud-bottom-right">
-          <div class="ammo-panel">
-            <div id="hud-weapon-title" class="ammo-title">M24 STANDART · 7.62mm</div>
-            <div class="ammo-count">
-              <span id="hud-ammo">5</span>
-              <span class="ammo-sep">/</span>
-              <span class="ammo-reserve">∞</span>
+        <div id="hud-bottom-shell">
+          <div class="hud-bottom-left">
+            <div class="controls-mini">
+              <span><b>WASD</b> Hərəkət</span>
+              <span><b>Shift</b> Qaçış</span>
+              <span><b>Space</b> Tullanma</span>
+              <span><b>Sol Klik</b> Atəş</span>
+              <span><b>Sağ Klik / E</b> 8x Dürbün</span>
+              <span><b>1–4</b> Ballistik Cavab</span>
+              <span><b>B</b> Arsenal</span>
+              <span><b>H</b> İpucu (-50 XP)</span>
+              <span><b>R</b> Daraq</span>
             </div>
-            <div id="ammo-status" class="ammo-status">HAZIRDIR</div>
           </div>
-        </div>
 
-        <div class="hud-bottom-left">
-          <div class="controls-mini">
-            <span><b>WASD</b> Hərəkət</span>
-            <span><b>Shift</b> Qaçış</span>
-            <span><b>Space</b> Tullanma</span>
-            <span><b>Sol Klik</b> Atəş</span>
-            <span><b>Sağ Klik / E</b> 8x Dürbün</span>
-            <span><b>1–4</b> Ballistik Cavab</span>
-            <span><b>B</b> Arsenal</span>
-            <span><b>H</b> İpucu (-50 XP)</span>
-            <span><b>R</b> Daraq</span>
+          <div class="hud-bottom-right">
+            <div class="ammo-panel">
+              <div id="hud-weapon-title" class="ammo-title">M24 STANDART · 7.62mm</div>
+              <div class="ammo-count">
+                <span id="hud-ammo">5</span>
+                <span class="ammo-sep">/</span>
+                <span class="ammo-reserve">∞</span>
+              </div>
+              <div id="ammo-status" class="ammo-status">HAZIRDIR</div>
+            </div>
           </div>
         </div>
       </div>
