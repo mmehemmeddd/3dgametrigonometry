@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="az">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>3D Snayper Arena — Vite &amp; Three.js FPS</title>
+  </head>
+  <body>
+    <div id="app">
+      <!-- Optik Nişangah (Scope Zoom) Qatmanı -->
+      <div id="scope-overlay" class="hidden">
+        <div class="scope-vignette"></div>
+        <div class="scope-ring">
+          <div class="scope-line-h"></div>
+          <div class="scope-line-v"></div>
+          <div class="scope-center-dot"></div>
+          <div class="scope-ticks-h"></div>
+          <div class="scope-ticks-v"></div>
+          <div class="scope-readout-top">OPTİK BÖYÜTMƏ: 4.0x</div>
+          <div class="scope-readout-bottom">
+            <span id="scope-distance">Məsafə: -- m</span>
+            <span id="scope-angle">Bucaq: --°</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Normal Nişangah (Crosshair) -->
+      <div id="crosshair" class="hidden">
+        <span class="ch-arm ch-top"></span>
+        <span class="ch-arm ch-bottom"></span>
+        <span class="ch-arm ch-left"></span>
+        <span class="ch-arm ch-right"></span>
+        <span class="ch-dot"></span>
+      </div>
+
+      <!-- Hədəfə Dəymə İndikatoru (Hitmarker) -->
+      <div id="hitmarker" class="hidden">
+        <span class="hm hm-1"></span>
+        <span class="hm hm-2"></span>
+        <span class="hm hm-3"></span>
+        <span class="hm hm-4"></span>
+      </div>
+
+      <!-- Canlı Oyun HUD Paneli -->
+      <div id="hud" class="hidden">
+        <div class="hud-top-left">
+          <div class="hud-card">
+            <span class="hud-label">XAL</span>
+            <span id="hud-score" class="hud-value">0</span>
+          </div>
+          <div class="hud-card">
+            <span class="hud-label">DƏQİQLİK</span>
+            <span id="hud-accuracy" class="hud-value">100%</span>
+          </div>
+          <div class="hud-card">
+            <span class="hud-label">AKTİV HƏDƏFLƏR</span>
+            <span id="hud-targets" class="hud-value">12</span>
+          </div>
+        </div>
+
+        <div class="hud-top-right">
+          <div class="hud-card">
+            <span class="hud-label">MƏSAFƏ / BUCAQ</span>
+            <span id="hud-trig" class="hud-value mono">-- m | --°</span>
+          </div>
+          <div class="hud-card">
+            <span class="hud-label">KÜLƏK / SƏS</span>
+            <span id="hud-audio" class="hud-value">Açıq (M)</span>
+          </div>
+          <div class="hud-card">
+            <span class="hud-label">KADR (FPS)</span>
+            <span id="hud-fps" class="hud-value">60</span>
+          </div>
+        </div>
+
+        <div id="toast-feed"></div>
+
+        <div class="hud-bottom-right">
+          <div class="ammo-panel">
+            <div class="ammo-title">SNAYPER M-24 · 7.62mm</div>
+            <div class="ammo-count">
+              <span id="hud-ammo">5</span>
+              <span class="ammo-sep">/</span>
+              <span class="ammo-reserve">∞</span>
+            </div>
+            <div id="ammo-status" class="ammo-status">HAZIRDIR</div>
+          </div>
+        </div>
+
+        <div class="hud-bottom-left">
+          <div class="controls-mini">
+            <span><b>WASD</b> Hərəkət</span>
+            <span><b>Shift</b> Qaçış</span>
+            <span><b>Space</b> Tullanma</span>
+            <span><b>Sol Klik</b> Atəş</span>
+            <span><b>Sağ Klik / Q</b> Nişangah</span>
+            <span><b>R</b> Daraq</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Başlanğıc / Pauza Menyusu -->
+      <div id="menu-overlay">
+        <div class="menu-card">
+          <div class="menu-badge">THREE.JS OCTREE &amp; CAPSULE FİZİKASI</div>
+          <h1>3D SNAYPER ARENA</h1>
+          <p class="menu-desc">
+            Realistik toqquşma fizikası, procedural Web Audio səs mühərriki və triqonometrik məsafəölçən ilə təchiz olunmuş 3D FPS poliqonu.
+          </p>
+
+          <div class="menu-grid">
+            <div class="key-item"><kbd>W A S D</kbd><span>Hərəkət etmək</span></div>
+            <div class="key-item"><kbd>Shift</kbd><span>Sürətli qaçış</span></div>
+            <div class="key-item"><kbd>Space</kbd><span>Tullanmaq</span></div>
+            <div class="key-item"><kbd>Siçan</kbd><span>Baxış və nişan</span></div>
+            <div class="key-item"><kbd>Sol Klik</kbd><span>Atəş açmaq</span></div>
+            <div class="key-item"><kbd>Sağ Klik / Q</kbd><span>Optik nişangah (4x)</span></div>
+            <div class="key-item"><kbd>R</kbd><span>Darağı yeniləmək</span></div>
+            <div class="key-item"><kbd>M</kbd><span>Səsi aç / bağla</span></div>
+          </div>
+
+          <button id="start-btn" type="button">OYUNA BAŞLA</button>
+          <div class="menu-hint">Pauza üçün <b>ESC</b> düyməsini sıxın</div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
