@@ -1,102 +1,151 @@
 import * as THREE from 'three';
 
 /**
- * 3D Hissəcik Sistemi (ParticleSystem):
- * - Güclü alov, qığılcım, şok dalğası və tüstü partlayışları
- * - Səhv atəşdə yerə çırpılma toz buludu (Dust Cloud)
- * - Səthə dəymə metal qığılcımları
+ * 3D Hissəcik və VFX Sistemi (ParticleSystem):
+ * - Düzgün vuruşda 25-30 kiçik həndəsi hissəcikli 3D partlayış + ikiqat şok dalğası halqası
+ * - Səhv atəşdə toz buludu (Dust Cloud) və qığılcımlar (#FF2A6D daxil)
+ * - Bütün müvəqqəti hissəcik və halqalar <= 1.5s sonra geometry.dispose() + material.dispose() ilə təmizlənir
  */
 export class ParticleSystem {
   constructor(scene) {
     this.scene = scene;
     this.particles = [];
     this.rings = [];
+  }
 
-    this._sphereGeo = new THREE.SphereGeometry(0.32, 10, 10);
-    this._boxGeo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
-    this._ringGeo = new THREE.RingGeometry(0.4, 0.75, 24);
-    this._ringGeo.rotateX(-Math.PI / 2);
+  _disposeMesh(mesh) {
+    this.scene.remove(mesh);
+    mesh.geometry?.dispose?.();
+    if (Array.isArray(mesh.material)) {
+      mesh.material.forEach((m) => m?.dispose?.());
+    } else {
+      mesh.material?.dispose?.();
+    }
   }
 
   /**
-   * 3D alov, qığılcım, şok dalğası və tüstü ilə güclü partlayış yaradır.
+   * 28 ədəd fırlanan 3D həndəsi hissəcik + genişlənən şok dalğası halqaları ilə partlayış yaradır.
    */
   spawnExplosion(position, scale = 1.2) {
-    const flashLight = new THREE.PointLight(0xff7722, 24 * scale, 32);
+    const flashLight = new THREE.PointLight(0xff7722, 26 * scale, 34);
     flashLight.position.copy(position);
     this.scene.add(flashLight);
 
-    // Genişlənən şok dalğası halqası
+    // 1. Əsas üfüqi Şok Dalğası Halqası (#00F5D4 / #FFB703)
+    const ringGeo = new THREE.RingGeometry(0.45, 0.85, 32);
+    ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0xffaa44).multiplyScalar(2.5),
+      color: new THREE.Color(0xffb703).multiplyScalar(2.6),
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.94,
       side: THREE.DoubleSide,
       depthWrite: false,
       toneMapped: false,
     });
-    const ring = new THREE.Mesh(this._ringGeo, ringMat);
+    const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.position.copy(position);
-    ring.scale.setScalar(0.5 * scale);
+    ring.scale.setScalar(0.55 * scale);
     this.scene.add(ring);
     this.rings.push({
       mesh: ring,
-      life: 0.45,
-      maxLife: 0.45,
-      growRate: 16 * scale,
+      life: 0.65,
+      maxLife: 0.65,
+      growRate: 18 * scale,
     });
 
-    // Alov və tüstü kürələri
-    for (let i = 0; i < 36; i++) {
-      const isSmoke = i > 20;
-      const fireColor = i % 3 === 0 ? 0xfff3bf : i % 2 === 0 ? 0xff922b : 0xff3b00;
+    // 2. İkinci çarpaz/sferik neon şok halqası
+    const ringGeo2 = new THREE.TorusGeometry(0.55, 0.055, 8, 32);
+    const ringMat2 = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0x00f5d4).multiplyScalar(2.2),
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const ring2 = new THREE.Mesh(ringGeo2, ringMat2);
+    ring2.position.copy(position);
+    ring2.rotation.set(0.45, 0.3, 0.25);
+    ring2.scale.setScalar(0.5 * scale);
+    this.scene.add(ring2);
+    this.rings.push({
+      mesh: ring2,
+      life: 0.55,
+      maxLife: 0.55,
+      growRate: 15 * scale,
+    });
+
+    // 3. 28 ədəd kiçik 3D həndəsi hissəcik (oktaedr, tetraedr, kub qəlpələr & alov kürələri)
+    const particleCount = 28;
+    const palette = [0xfff3bf, 0xffb703, 0xff5a2f, 0xff2a6d, 0x00f5d4];
+
+    for (let i = 0; i < particleCount; i++) {
+      const isDebrisShard = i < 18;
+      const colHex = palette[i % palette.length];
+      let geo;
+      if (i % 3 === 0) {
+        geo = new THREE.OctahedronGeometry(0.22 * scale, 0);
+      } else if (i % 3 === 1) {
+        geo = new THREE.TetrahedronGeometry(0.24 * scale, 0);
+      } else {
+        geo = new THREE.BoxGeometry(0.22 * scale, 0.22 * scale, 0.22 * scale);
+      }
+
       const mat = new THREE.MeshBasicMaterial({
-        color: isSmoke ? 0x2b2d30 : new THREE.Color(fireColor).multiplyScalar(2.4),
+        color: new THREE.Color(colHex).multiplyScalar(isDebrisShard ? 2.4 : 1.9),
         transparent: true,
-        opacity: isSmoke ? 0.78 : 0.96,
-        toneMapped: isSmoke,
+        opacity: 0.96,
+        toneMapped: false,
       });
-      const mesh = new THREE.Mesh(this._sphereGeo, mat);
+
+      const mesh = new THREE.Mesh(geo, mat);
       mesh.position.copy(position);
-      mesh.scale.setScalar((isSmoke ? 1.1 : 0.9) * scale);
+      mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
       this.scene.add(mesh);
 
-      const speed = isSmoke ? 4 + Math.random() * 6 : 8 + Math.random() * 15;
+      const speed = isDebrisShard ? 9 + Math.random() * 14 : 4.5 + Math.random() * 7;
       const dir = new THREE.Vector3(
         Math.random() - 0.5,
         Math.random() * 0.95 + 0.15,
         Math.random() - 0.5
       ).normalize();
 
+      const life = Math.min(1.45, 0.72 + Math.random() * 0.65);
       this.particles.push({
         mesh,
-        velocity: dir.multiplyScalar(speed * Math.max(0.9, scale * 0.85)),
-        gravity: isSmoke ? -1.8 : 13,
-        life: isSmoke ? 1.3 + Math.random() * 0.6 : 0.55 + Math.random() * 0.35,
-        maxLife: isSmoke ? 1.9 : 0.9,
-        scaleGrow: isSmoke ? 2.8 * scale : 0.6,
+        velocity: dir.multiplyScalar(speed * Math.max(0.85, scale * 0.8)),
+        rotVel: new THREE.Vector3(
+          (Math.random() - 0.5) * 14,
+          (Math.random() - 0.5) * 14,
+          (Math.random() - 0.5) * 14
+        ),
+        gravity: isDebrisShard ? 14 : 6,
+        life,
+        maxLife: life,
+        scaleGrow: isDebrisShard ? 0.15 : 1.15 * scale,
         light: i === 0 ? flashLight : null,
       });
     }
 
-    // Uçuşan parlaq qığılcımlar
-    this.spawnSparks(position, 0xffc048, 22, 1.35);
+    // Əlavə parlaq metal qığılcımlar
+    this.spawnSparks(position, 0xffb703, 18, 1.35);
   }
 
   /**
-   * Səhv atəşin yerə çırpılması zamanı qalxan 3D toz buludu və torpaq hissəcikləri
+   * Səhv atəşin yerə çırpılması zamanı qalxan 3D toz buludu (<= 1.45s ömür)
    */
   spawnDust(position, scale = 1.0) {
-    for (let i = 0; i < 24; i++) {
-      const isDirt = i < 9;
+    for (let i = 0; i < 20; i++) {
+      const isDirt = i < 8;
+      const geo = isDirt
+        ? new THREE.BoxGeometry(0.12 * scale, 0.12 * scale, 0.12 * scale)
+        : new THREE.DodecahedronGeometry(0.26 * scale, 0);
       const mat = new THREE.MeshBasicMaterial({
-        color: isDirt ? 0x5c4d3c : i % 2 === 0 ? 0xb7a78e : 0x9b8b72,
+        color: isDirt ? 0x5c4d3c : i % 2 === 0 ? 0x94a3b8 : 0x64748b,
         transparent: true,
-        opacity: isDirt ? 0.95 : 0.72,
+        opacity: isDirt ? 0.92 : 0.68,
       });
-      const mesh = new THREE.Mesh(isDirt ? this._boxGeo : this._sphereGeo, mat);
+      const mesh = new THREE.Mesh(geo, mat);
       mesh.position.copy(position).add(new THREE.Vector3(0, 0.15, 0));
-      mesh.scale.setScalar((isDirt ? 1.2 : 0.85) * scale);
       this.scene.add(mesh);
 
       const dir = new THREE.Vector3(
@@ -106,47 +155,78 @@ export class ParticleSystem {
       ).normalize();
 
       const speed = isDirt ? 6 + Math.random() * 7 : 2.2 + Math.random() * 4.5;
+      const life = Math.min(1.45, isDirt ? 0.75 + Math.random() * 0.3 : 1.05 + Math.random() * 0.35);
       this.particles.push({
         mesh,
         velocity: dir.multiplyScalar(speed),
+        rotVel: new THREE.Vector3(Math.random() * 6, Math.random() * 6, Math.random() * 6),
         gravity: isDirt ? 18 : -0.8,
-        life: isDirt ? 0.75 + Math.random() * 0.3 : 1.15 + Math.random() * 0.5,
-        maxLife: isDirt ? 1.05 : 1.65,
-        scaleGrow: isDirt ? 0 : 2.4 * scale,
+        life,
+        maxLife: life,
+        scaleGrow: isDirt ? 0 : 1.9 * scale,
       });
     }
   }
 
   /**
-   * Səthə dəymə qığılcımları
+   * Səthə dəymə və ya plazma zərbə qığılcımları (<= 1.4s sonra avtomatik dispose olunur)
    */
   spawnSparks(position, color = 0xffbe55, count = 12, speedMult = 1.0) {
-    const hdrColor = new THREE.Color(color).multiplyScalar(2.3);
+    const hdrColor = new THREE.Color(color).multiplyScalar(2.4);
     for (let i = 0; i < count; i++) {
+      const geo = new THREE.BoxGeometry(0.085, 0.085, 0.085);
       const mat = new THREE.MeshBasicMaterial({
         color: hdrColor,
         transparent: true,
         opacity: 1,
         toneMapped: false,
       });
-      const mesh = new THREE.Mesh(this._boxGeo, mat);
+      const mesh = new THREE.Mesh(geo, mat);
       mesh.position.copy(position);
       this.scene.add(mesh);
 
       const velocity = new THREE.Vector3(
-        (Math.random() - 0.5) * 10 * speedMult,
-        (Math.random() * 7 + 1.5) * speedMult,
-        (Math.random() - 0.5) * 10 * speedMult
+        (Math.random() - 0.5) * 11 * speedMult,
+        (Math.random() * 7.5 + 1.5) * speedMult,
+        (Math.random() - 0.5) * 11 * speedMult
       );
+      const life = Math.min(1.4, 0.48 + Math.random() * 0.35);
       this.particles.push({
         mesh,
         velocity,
+        rotVel: new THREE.Vector3(Math.random() * 12, Math.random() * 12, Math.random() * 12),
         gravity: 16,
-        life: 0.45 + Math.random() * 0.28,
-        maxLife: 0.73,
+        life,
+        maxLife: life,
         scaleGrow: 0,
       });
     }
+  }
+
+  /**
+   * Qırmızı (#FF2A6D) şok halqası (düşmən plazma zərbəsi üçün)
+   */
+  spawnImpactRing(position, colorHex = 0xff2a6d, scale = 1.0) {
+    const geo = new THREE.RingGeometry(0.28, 0.52, 24);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(colorHex).multiplyScalar(2.6),
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const ring = new THREE.Mesh(geo, mat);
+    ring.position.copy(position);
+    ring.scale.setScalar(0.45 * scale);
+    this.scene.add(ring);
+    this.rings.push({
+      mesh: ring,
+      life: 0.48,
+      maxLife: 0.48,
+      growRate: 11 * scale,
+    });
   }
 
   update(delta) {
@@ -154,10 +234,9 @@ export class ParticleSystem {
       const r = this.rings[i];
       r.life -= delta;
       r.mesh.scale.addScalar(r.growRate * delta);
-      r.mesh.material.opacity = Math.max(0, (r.life / r.maxLife) * 0.85);
+      r.mesh.material.opacity = Math.max(0, (r.life / r.maxLife) * 0.88);
       if (r.life <= 0) {
-        this.scene.remove(r.mesh);
-        r.mesh.material.dispose();
+        this._disposeMesh(r.mesh);
         this.rings.splice(i, 1);
       }
     }
@@ -168,6 +247,12 @@ export class ParticleSystem {
       p.velocity.y -= p.gravity * delta;
       p.mesh.position.addScaledVector(p.velocity, delta);
 
+      if (p.rotVel) {
+        p.mesh.rotation.x += p.rotVel.x * delta;
+        p.mesh.rotation.y += p.rotVel.y * delta;
+        p.mesh.rotation.z += p.rotVel.z * delta;
+      }
+
       if (p.scaleGrow > 0) {
         p.mesh.scale.addScalar(p.scaleGrow * delta);
       }
@@ -176,12 +261,11 @@ export class ParticleSystem {
       p.mesh.material.opacity = ratio;
 
       if (p.light) {
-        p.light.intensity = 24 * ratio;
+        p.light.intensity = 26 * ratio;
       }
 
       if (p.life <= 0) {
-        this.scene.remove(p.mesh);
-        p.mesh.material.dispose();
+        this._disposeMesh(p.mesh);
         if (p.light) {
           this.scene.remove(p.light);
         }

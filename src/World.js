@@ -26,6 +26,7 @@ export class World {
     this.robotMixers = [];
     this.particleSystem = new ParticleSystem(scene);
     this.tracers = [];
+    this.plasmaBolts = [];
 
     this.radarDishPivot = null;
     this.radarTopBar = null;
@@ -1894,28 +1895,70 @@ export class World {
   }
 
   /**
-   * Səhv cavabdan 1s sonra düşmənin oyunçuya atdığı parlaq qırmızı/bənövşəyi lazer/mərmi şüası
+   * Səhv cavabda düşməndən oyunçuya doğru parlaq qırmızı (#FF2A6D) plazma/lazer şüası göndərir,
+   * oyunçu mövqeyində qığılcım çıxarır və 1.5s içində yaddaşdan təmizləyir.
    */
   spawnCounterLaser(startPos, endPos) {
     const dist = startPos.distanceTo(endPos);
     if (dist < 0.5) return;
 
-    const geo = new THREE.CylinderGeometry(0.055, 0.055, dist, 8);
-    geo.rotateX(Math.PI / 2);
-    const mat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(0xf72585).multiplyScalar(2.8),
+    // 1. Daxili ağ-qırmızı nüvə şüası
+    const coreGeo = new THREE.CylinderGeometry(0.038, 0.038, dist, 8);
+    coreGeo.rotateX(Math.PI / 2);
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0xff9ebb).multiplyScalar(2.6),
       transparent: true,
-      opacity: 0.96,
+      opacity: 0.98,
       depthWrite: false,
       toneMapped: false,
     });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.copy(startPos).lerp(endPos, 0.5);
-    mesh.lookAt(endPos);
-    this.scene.add(mesh);
+    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
+    coreMesh.position.copy(startPos).lerp(endPos, 0.5);
+    coreMesh.lookAt(endPos);
+    this.scene.add(coreMesh);
+    this.tracers.push({ mesh: coreMesh, life: 0.42, maxLife: 0.42 });
 
-    this.spawnImpactSparks(startPos, 0xf72585, 10);
-    this.tracers.push({ mesh, life: 0.28, maxLife: 0.28 });
+    // 2. Xarici #FF2A6D plazma halo şüası
+    const auraGeo = new THREE.CylinderGeometry(0.11, 0.11, dist, 8, 1, true);
+    auraGeo.rotateX(Math.PI / 2);
+    const auraMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0xff2a6d).multiplyScalar(2.8),
+      transparent: true,
+      opacity: 0.52,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+    });
+    const auraMesh = new THREE.Mesh(auraGeo, auraMat);
+    auraMesh.position.copy(startPos).lerp(endPos, 0.5);
+    auraMesh.lookAt(endPos);
+    this.scene.add(auraMesh);
+    this.tracers.push({ mesh: auraMesh, life: 0.55, maxLife: 0.55 });
+
+    // 3. Düşməndən oyunçuya doğru sürətlə uçan #FF2A6D plazma kürəsi
+    const boltGeo = new THREE.SphereGeometry(0.16, 10, 10);
+    const boltMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0xff2a6d).multiplyScalar(3.0),
+      transparent: true,
+      opacity: 1,
+      toneMapped: false,
+    });
+    const boltMesh = new THREE.Mesh(boltGeo, boltMat);
+    boltMesh.position.copy(startPos);
+    this.scene.add(boltMesh);
+    this.plasmaBolts.push({
+      mesh: boltMesh,
+      startPos: startPos.clone(),
+      endPos: endPos.clone(),
+      progress: 0,
+      duration: 0.2,
+    });
+
+    // Düşmən lüləsində və oyunçu mövqeyində (#FF2A6D) qığılcım + zərbə halqası
+    this.spawnImpactSparks(startPos, 0xff2a6d, 10);
+    this.particleSystem.spawnSparks(endPos, 0xff2a6d, 22, 1.35);
+    this.particleSystem.spawnImpactRing(endPos, 0xff2a6d, 0.95);
   }
 
   spawnImpactSparks(position, color = 0xffbe55, count = 12) {
@@ -2055,7 +2098,7 @@ export class World {
       }
     }
 
-    // Mərmi izləri
+    // Mərmi izləri (<= 1.5s ömürlü, sonra dispose olunur)
     for (let i = this.tracers.length - 1; i >= 0; i--) {
       const tr = this.tracers[i];
       tr.life -= delta;
@@ -2065,6 +2108,20 @@ export class World {
         tr.mesh.geometry.dispose();
         tr.mesh.material.dispose();
         this.tracers.splice(i, 1);
+      }
+    }
+
+    // Düşməndən oyunçuya doğru uçan #FF2A6D plazma topları
+    for (let i = this.plasmaBolts.length - 1; i >= 0; i--) {
+      const pb = this.plasmaBolts[i];
+      pb.progress += delta / pb.duration;
+      const t = Math.min(1, pb.progress);
+      pb.mesh.position.lerpVectors(pb.startPos, pb.endPos, t);
+      if (pb.progress >= 1) {
+        this.scene.remove(pb.mesh);
+        pb.mesh.geometry.dispose();
+        pb.mesh.material.dispose();
+        this.plasmaBolts.splice(i, 1);
       }
     }
 
@@ -2111,8 +2168,7 @@ export class World {
         t.alertTimer -= delta;
         if (t.alertTimer <= 0) {
           t.alertTimer = 4.0;
-          this.spawnTracer(this._aiTargetPos, playerEyePos);
-          this.spawnImpactSparks(this._aiTargetPos, 0xff3b30, 10);
+          this.spawnCounterLaser(this._aiTargetPos, playerEyePos);
           onEnemyCounterFire?.(t);
         }
       } else {

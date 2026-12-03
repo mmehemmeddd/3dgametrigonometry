@@ -44,6 +44,7 @@ export class BulletSystem {
     };
 
     this.missedBullets = [];
+    this.trailSegments = [];
 
     this._createBulletCamActor();
     this._tmpPrev = new THREE.Vector3();
@@ -130,7 +131,50 @@ export class BulletSystem {
     this.scene.add(this.camTrailLine);
   }
 
-  _pushTrailPoint(trailPositions, trailLine, pos) {
+  _disposeObject(obj) {
+    this.scene.remove(obj);
+    obj.traverse((child) => {
+      if (child.isMesh || child.isLine) {
+        child.geometry?.dispose?.();
+        if (Array.isArray(child.material)) {
+          child.material.forEach((m) => m?.dispose?.());
+        } else {
+          child.material?.dispose?.();
+        }
+      }
+    });
+  }
+
+  _spawnTrailSegment(pStart, pEnd, colorHex = 0x00f5d4, radius = 0.042, life = 0.95) {
+    const dist = pStart.distanceTo(pEnd);
+    if (dist < 0.08) return;
+
+    const geo = new THREE.CylinderGeometry(radius, radius * 0.45, dist, 8, 1, true);
+    geo.rotateX(Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(colorHex).multiplyScalar(2.4),
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(pStart).lerp(pEnd, 0.5);
+    mesh.lookAt(pEnd);
+    this.scene.add(mesh);
+
+    const cappedLife = Math.min(1.45, life);
+    this.trailSegments.push({ mesh, life: cappedLife, maxLife: cappedLife });
+  }
+
+  _pushTrailPoint(trailPositions, trailLine, pos, colorHex = 0x00f5d4) {
+    const prev = trailPositions.length > 0 ? trailPositions[trailPositions.length - 1] : null;
+    if (prev && prev.distanceToSquared(pos) > 0.02) {
+      this._spawnTrailSegment(prev, pos, colorHex, 0.048, 0.9);
+    }
+
     trailPositions.push(pos.clone());
     if (trailPositions.length > this.trailMaxPoints) {
       trailPositions.shift();
@@ -300,6 +344,19 @@ export class BulletSystem {
   }
 
   update(deltaTime, camera) {
+    // 0. Müvəqqəti parlaq mərmi izi seqmentlərini yenilə və <= 1.5s içində dispose et
+    for (let i = this.trailSegments.length - 1; i >= 0; i--) {
+      const seg = this.trailSegments[i];
+      seg.life -= deltaTime;
+      const ratio = Math.max(0, seg.life / seg.maxLife);
+      seg.mesh.material.opacity = ratio * 0.85;
+      seg.mesh.scale.set(0.4 + ratio * 0.6, 0.4 + ratio * 0.6, 1);
+      if (seg.life <= 0) {
+        this._disposeObject(seg.mesh);
+        this.trailSegments.splice(i, 1);
+      }
+    }
+
     // 1. Səhv güllələrin uçuşu və yerə çırpılması
     for (let i = this.missedBullets.length - 1; i >= 0; i--) {
       const mb = this.missedBullets[i];
@@ -315,7 +372,7 @@ export class BulletSystem {
         mb.root.lookAt(this._tmpPrev);
       }
       mb.spinGroup.rotation.z += deltaTime * 48;
-      this._pushTrailPoint(mb.trailPositions, mb.trailLine, mb.root.position);
+      this._pushTrailPoint(mb.trailPositions, mb.trailLine, mb.root.position, 0xff7b2f);
 
       if (Math.random() < 0.65) {
         this.world.spawnImpactSparks(mb.root.position, 0xffaa55, 1);
@@ -343,10 +400,8 @@ export class BulletSystem {
           this.missCam.phase = 'hold';
           this.missCam.holdTimer = 1.5;
         }
-        this.scene.remove(mb.root);
-        this.scene.remove(mb.trailLine);
-        mb.trailLine.geometry.dispose();
-        mb.trailLine.material.dispose();
+        this._disposeObject(mb.root);
+        this._disposeObject(mb.trailLine);
         this.missedBullets.splice(i, 1);
       }
     }
@@ -410,7 +465,7 @@ export class BulletSystem {
       this.camBulletRoot.position.copy(this._tmpNext);
       this.camBulletRoot.lookAt(bc.targetPos);
       this.camBulletSpin.rotation.z += deltaTime * 55;
-      this._pushTrailPoint(this.camTrailPositions, this.camTrailLine, this._tmpNext);
+      this._pushTrailPoint(this.camTrailPositions, this.camTrailLine, this._tmpNext, 0x00f5d4);
 
       // Güllənin arxasında yüngül parlaq iz
       if (Math.random() < 0.8) {
