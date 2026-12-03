@@ -53,6 +53,7 @@ export class BallisticPanel {
 
   _bindInputControls() {
     this.angleInputEl?.addEventListener('input', () => {
+      this.audio.inputTick?.();
       const cleaned = this.angleInputEl.value.replace(/°/g, '').replace(',', '.').trim();
       if (cleaned === '' || cleaned === '-' || cleaned === '+') {
         this.previewAngleDeg = null;
@@ -63,6 +64,7 @@ export class BallisticPanel {
         this.previewAngleDeg = num;
         this.selectedAngleDeg = num;
         this.onSelectAngle(num, false);
+        this.audio.laserAim?.(num);
       }
     });
 
@@ -90,6 +92,7 @@ export class BallisticPanel {
         return true;
       }
       this.audio.playDryFire();
+      this.audio.wrongAnswer?.();
       this.feedbackEl.className = 'bp-feedback err';
       this.feedbackEl.textContent = 'Boş göndərmək olmaz — [1–4] seçin və ya bucaq yazın!';
       this.angleInputEl?.focus();
@@ -98,6 +101,7 @@ export class BallisticPanel {
 
     if (!/^[-+]?\d*\.?\d+$/.test(raw)) {
       this.audio.playDryFire();
+      this.audio.wrongAnswer?.();
       this.feedbackEl.className = 'bp-feedback err';
       this.feedbackEl.textContent = 'Yalnız rəqəmlə düzgün bucaq daxil edin (məs: 36.9)!';
       this.angleInputEl?.focus();
@@ -107,6 +111,7 @@ export class BallisticPanel {
     const val = Number(raw);
     if (!Number.isFinite(val) || val < -85 || val > 85) {
       this.audio.playDryFire();
+      this.audio.wrongAnswer?.();
       this.feedbackEl.className = 'bp-feedback err';
       this.feedbackEl.textContent = 'Bucaq -85° ilə +85° arasında olmalıdır!';
       this.angleInputEl?.focus();
@@ -133,6 +138,7 @@ export class BallisticPanel {
       );
       const dirText = val > this.trueAngleDeg ? 'yuxarı keçəcək' : 'aşağı düşəcək';
       this.audio.playDryFire();
+      this.audio.wrongAnswer?.();
       this.feedbackEl.className = 'bp-feedback err';
       this.feedbackEl.textContent = `Səhv (${val}°): Atış ~${missM.toFixed(1)} m ${dirText}!`;
     }
@@ -557,6 +563,7 @@ export class BallisticPanel {
       this.solvedCorrectly = false;
       this.onSelectAngle(opt.angleDeg, false);
       this.audio.playDryFire();
+      this.audio.wrongAnswer?.();
       this.feedbackEl.className = 'bp-feedback err';
       this.feedbackEl.textContent =
         opt.reasonHint || `YANLIŞ (${opt.angleDeg}°) — Düsturu yoxlayıb yenidən sınayın!`;

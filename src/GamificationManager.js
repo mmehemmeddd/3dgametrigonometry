@@ -102,7 +102,11 @@ export class GamificationManager {
     }
 
     if (mult > prevMult) {
-      this.audio.playRankUp();
+      if (this.audio.comboUp) {
+        this.audio.comboUp(mult);
+      } else {
+        this.audio.playRankUp();
+      }
       this.onToast?.(`KOMBO ÇARPANI YÜKSƏLDİ: ${mult}x TRİQONOMETRİYA KOMBO!`);
     }
 

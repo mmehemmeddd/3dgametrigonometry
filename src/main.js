@@ -2,7 +2,7 @@ import './style.css';
 import * as THREE from 'three';
 import { Octree } from 'three/examples/jsm/math/Octree.js';
 import { Capsule } from 'three/examples/jsm/math/Capsule.js';
-import { AudioManager } from './AudioManager.js';
+import { SoundEngine } from './audio/SoundEngine.js';
 import { SniperRifle } from './SniperRifle.js';
 import { World } from './World.js';
 import { TrigonometryVisualizer } from './TrigonometryVisualizer.js';
@@ -184,7 +184,19 @@ let playerAvatar = null;
 let bulletSystem = null;
 let assetsReady = false;
 
-const audio = new AudioManager();
+const audio = new SoundEngine();
+
+// Bütün UI düymələrinə hover və klik mikro-səslərini avtomatik qoş
+document.addEventListener('mouseover', (e) => {
+  if (e.target instanceof Element && e.target.closest('button')) {
+    audio.uiHover();
+  }
+});
+document.addEventListener('click', (e) => {
+  if (e.target instanceof Element && e.target.closest('button')) {
+    audio.uiClick();
+  }
+});
 const rifle = new SniperRifle();
 const trigVisualizer = new TrigonometryVisualizer(scene);
 const ballisticPanel = new BallisticPanel(
@@ -214,6 +226,10 @@ const soundToggleBtn = document.getElementById('sound-toggle-btn');
 let isMapModalOpen = false;
 function toggleMissionMap(forceState = null) {
   const next = forceState === null ? !isMapModalOpen : Boolean(forceState);
+  if (next !== isMapModalOpen) {
+    if (next) audio.modalOpen();
+    else audio.modalClose();
+  }
   isMapModalOpen = next;
   missionMapModal?.classList.toggle('hidden', !next);
   if (next) {
@@ -237,10 +253,12 @@ mapCloseBtn?.addEventListener('click', (e) => {
 skillTracker.openBtnEl?.addEventListener('click', (e) => {
   e.stopPropagation();
   if (skillTracker.isOpen) {
+    audio.modalClose();
     skillTracker.close();
     ballisticCursorMode = false;
     safeLockPointer();
   } else {
+    audio.modalOpen();
     ballisticCursorMode = true;
     skillTracker.open();
     if (document.pointerLockElement) document.exitPointerLock();
@@ -248,6 +266,7 @@ skillTracker.openBtnEl?.addEventListener('click', (e) => {
 });
 skillTracker.closeBtnEl?.addEventListener('click', (e) => {
   e.stopPropagation();
+  audio.modalClose();
   skillTracker.close();
   ballisticCursorMode = false;
   safeLockPointer();
@@ -340,7 +359,11 @@ let suppressPauseMenu = false;
 
 function selectActiveTarget(targetObj) {
   if (!targetObj || !targetObj.alive || !world) return;
+  const changed = world.selectedTargetId !== targetObj.id;
   world.setSelectedTarget(targetObj.id);
+  if (changed) {
+    audio.targetLock();
+  }
   missionManager.updateProceduralHUD({
     missionData: missionManager.currentMissionData,
     progress: world.getProceduralProgress(),
@@ -350,9 +373,11 @@ function selectActiveTarget(targetObj) {
 }
 
 miniMap.setTargetClickHandler((t) => {
+  audio.cameraWhoosh();
   selectActiveTarget(t);
 });
 bigMiniMap.setTargetClickHandler((t) => {
+  audio.cameraWhoosh();
   selectActiveTarget(t);
   toggleMissionMap(false);
   safeLockPointer();
@@ -368,6 +393,7 @@ function selectNextTarget() {
 }
 
 function resetCameraToTargetOrForward() {
+  audio.cameraWhoosh();
   const active = world?.getSelectedTarget();
   if (active) {
     active.hitMesh.getWorldPosition(_vizTargetPos);
@@ -807,6 +833,10 @@ function updateLockOn(deltaTime, scopeActive) {
     }
 
     if (foundTarget.shieldLocked) {
+      if (candidateTarget !== foundTarget) {
+        candidateTarget = foundTarget;
+        audio.shieldBlock();
+      }
       lockedTarget = null;
       ballisticPanel.close();
       lockReticleEl.className = 'lock-acquiring';
@@ -1042,10 +1072,19 @@ function fireShot() {
     onImpact: (targetObj, impactPos) => {
       shotsHit += 1;
       const outcome = world.hitTarget(targetObj, impactPos, true);
+      if (outcome.blockedByShield) {
+        audio.shieldBlock();
+        showToast('QALXAN AKTİVDİR — ƏVVƏLCƏ YAN DÜŞMƏNLƏRİ MƏHV EDİN!');
+        return;
+      }
       if (!outcome.exploded) {
         world.spawnExplosion(impactPos, 1.45);
       }
-      audio.playExplosion(8);
+      if (outcome.role === 'side') {
+        audio.enemyHit();
+      } else {
+        audio.mainTargetExplosion();
+      }
       audio.playHitMarker();
       postFX.triggerAberration(0.011);
 
@@ -1098,7 +1137,11 @@ function fireShot() {
       });
 
       if (procProg.missionComplete) {
-        audio.playMissionCompleteFanfare();
+        if (missionManager.currentMissionData?.isBossMission) {
+          audio.bossDefeated();
+        } else {
+          audio.missionComplete();
+        }
         const pure = gamification.checkPureMathematicianBonus();
         if (pure.awarded) {
           score += pure.bonusPoints;
@@ -1283,8 +1326,10 @@ document.addEventListener('keydown', (e) => {
 
   if (e.code === 'KeyB' && !missionManager.isBriefingOpen && menuOverlay.classList.contains('hidden')) {
     if (arsenal.isOpen) {
+      audio.modalClose();
       arsenal.close(true);
     } else {
+      audio.modalOpen();
       ballisticCursorMode = true;
       arsenal.open();
       if (controls.isLocked) {
