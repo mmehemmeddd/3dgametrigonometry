@@ -473,17 +473,18 @@ function computeTacticalPreset(mode, playerBasePos, targetObj) {
   const span3D = Math.max(10, Math.hypot(dx, dy, dz));
   const targetAzm = Math.atan2(dx, dz); // A -> T istiqamət bucağı (YXZ/spherical +Z = 0)
 
-  const hFovHalf = Math.atan(
-    Math.tan(THREE.MathUtils.degToRad(NORMAL_FOV * 0.5)) * (camera.aspect || 1.6)
-  );
-  const fitDist = (span3D * 0.62) / Math.max(0.45, Math.tan(hFovHalf));
+  const vFovHalf = THREE.MathUtils.degToRad(NORMAL_FOV * 0.5);
+  const hFovHalf = Math.atan(Math.tan(vFovHalf) * (camera.aspect || 1.6));
+  const vFit = (span3D * 0.68) / Math.max(0.4, Math.tan(vFovHalf));
+  const hFit = (span3D * 0.60) / Math.max(0.45, Math.tan(hFovHalf));
+  const fitDist = Math.max(vFit, hFit);
 
   if (mode === 2) {
     // 2: Tam Yandan Görünüş (2D üçbucaq kimi dəqiq oxumaq üçün 90° yan bucaq)
     camPresetTargetPivot.set((ax + tx) * 0.5, (ay + ty) * 0.5, (az + tz) * 0.5);
     camPresetTargetAzimuth = targetAzm + Math.PI / 2;
     camPresetTargetPolar = 1.46; // ~84° üfüqə yaxın tam yandan görünüş
-    camPresetTargetDist = THREE.MathUtils.clamp(Math.max(16, fitDist * 1.12), 14, 92);
+    camPresetTargetDist = THREE.MathUtils.clamp(Math.max(18, fitDist * 1.15), 18, 92);
   } else if (mode === 3) {
     // 3: Yuxarıdan Görünüş (Top-Down)
     camPresetTargetPivot.set((ax + tx) * 0.5, Math.min(ay, ty) + 0.5, (az + tz) * 0.5);
@@ -491,11 +492,11 @@ function computeTacticalPreset(mode, playerBasePos, targetObj) {
     camPresetTargetPolar = 0.22; // Yuxarıdan ~78° eniş bucağı
     camPresetTargetDist = THREE.MathUtils.clamp(Math.max(24, fitDist * 1.25), 20, 96);
   } else {
-    // 1: Standart Taktiki Perspektiv (Soldier.glb sol-aşağıda kapsulun üstündə, hədəf sağ-yuxarıda tam kadra sığır)
-    camPresetTargetPivot.set(ax + dx * 0.34, ay + dy * 0.25, az + dz * 0.34);
-    camPresetTargetAzimuth = targetAzm + Math.PI + 0.52;
-    camPresetTargetPolar = 1.20;
-    camPresetTargetDist = THREE.MathUtils.clamp(Math.max(30, fitDist * 1.68), 30, 56);
+    // 1: Standart Taktiki Perspektiv (Əsgər sol-aşağıda tam boyda, üçbucaq diaqonal açıq və aydın)
+    camPresetTargetPivot.set(ax + dx * 0.48, ay + dy * 0.36 - 0.4, az + dz * 0.48);
+    camPresetTargetAzimuth = targetAzm + Math.PI + 0.98;
+    camPresetTargetPolar = 1.24;
+    camPresetTargetDist = THREE.MathUtils.clamp(Math.max(20, fitDist * 0.96), 20, 48);
   }
   void pPos;
 }
@@ -2185,7 +2186,11 @@ function animateFrame() {
       if (ballisticPanel.isOpen) ballisticPanel.close();
     }
 
-    unitCircleRadar.update(_playerBasePos, activeOrbitPos, worldElapsedTime, windInfo);
+    // Vahid Çevrə radarı yalnız radian/külək aktiv olan missiyalarda görünsün ki, Təməl Missiya 1-3 təmiz qalsın
+    unitCircleRadar.group.visible = Boolean(activeOrbitPos || windInfo.active);
+    if (unitCircleRadar.group.visible) {
+      unitCircleRadar.update(_playerBasePos, activeOrbitPos, worldElapsedTime, windInfo);
+    }
     _camEuler.setFromQuaternion(camera.quaternion, 'YXZ');
     miniMap.update({
       playerPos: _playerBasePos,

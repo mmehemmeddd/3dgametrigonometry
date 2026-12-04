@@ -466,9 +466,9 @@ export class World {
       this._addSolidBox(w, h, d, cx, ty + cy, cz, idx % 2 === 0 ? this.mats.wood : this.mats.sandbag);
     });
 
-    // Qum kisəsi səngərləri
-    this._addSolidBox(6.5, 1.15, 1.2, 0, 0.55, 4, this.mats.sandbag);
-    this._addSolidBox(5.5, 1.25, 1.2, -10, 0.6, -4, this.mats.sandbag, 0, 0.25, 0);
+    // Qum kisəsi səngərləri (mərkəzi üçbucaq xəttini kəsməməsi üçün yan tərəfə yerləşdirilib)
+    this._addSolidBox(5.5, 1.15, 1.2, -9.5, 0.55, 5.5, this.mats.sandbag, 0, 0.18, 0);
+    this._addSolidBox(5.5, 1.25, 1.2, -11, 0.6, -4, this.mats.sandbag, 0, 0.25, 0);
     this._addSolidBox(5.5, 1.25, 1.2, 10, 0.6, -6, this.mats.sandbag, 0, -0.22, 0);
   }
 
@@ -1573,20 +1573,22 @@ export class World {
           ? 0xff2a6d
           : 0xff2a6d;
 
-      // Dayaq platforması / qüllə özülü (kənardakı düşmən havada asılı qalmasın deyə)
+      // Dayaq platforması (yarı-şəffaf incə sütun — şaquli üçbucaq xəttini gizlətməməsi üçün)
       if (!isSide || spec.kind !== 'drone') {
         const pillarH = Math.max(0.5, ty - terrainY);
         const pillarMat = new THREE.MeshStandardMaterial({
-          color: 0x1e293b,
-          metalness: 0.72,
-          roughness: 0.38,
+          color: 0x334155,
+          metalness: 0.65,
+          roughness: 0.35,
+          transparent: true,
+          opacity: 0.32,
+          depthWrite: false,
         });
         const pillar = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.45, 0.75, pillarH, 10),
+          new THREE.CylinderGeometry(0.18, 0.28, pillarH, 10),
           pillarMat
         );
         pillar.position.y = -pillarH / 2;
-        pillar.castShadow = true;
         group.add(pillar);
       }
 

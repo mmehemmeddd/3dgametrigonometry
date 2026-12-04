@@ -354,22 +354,21 @@ export class TrigonometryVisualizer {
       this._setSideVisible(this.previewLaserSide, false);
     }
 
-    // Dürbün baxış bucağında (FOV 20°) etiketlərin rahat görünməsi
-    this._tmpMid.lerpVectors(this._vA, this._vB, 0.84);
-    this._tmpMid.y -= Math.max(0.45, distToCamB * 0.012);
+    // Etiketlərin aydın və üst-üstə düşmədən yerləşdirilməsi
+    this._tmpMid.lerpVectors(this._vA, this._vB, 0.52);
+    this._tmpMid.y += Math.max(0.45, distToCamB * 0.015);
     this.horizLabel.sprite.position.copy(this._tmpMid);
 
     this._rightVec.set(1, 0, 0).applyQuaternion(camera.quaternion);
-    const maxVisibleDrop = distToCamC * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.28));
-    const vertOffset = Math.min(absHeight * 0.48, maxVisibleDrop);
-    this._tmpMid.copy(this._vC);
-    this._tmpMid.y -= (heightDiff >= 0 ? 1 : -1) * Math.max(0.4, vertOffset);
-    this._tmpMid.addScaledVector(this._rightVec, Math.max(1.1, distToCamC * 0.032));
+    this._tmpMid.lerpVectors(this._vB, this._vC, 0.5);
+    this._tmpMid.addScaledVector(this._rightVec, Math.max(1.2, distToCamC * 0.036));
     this.vertLabel.sprite.position.copy(this._tmpMid);
 
-    this._tmpMid.lerpVectors(this._vA, this._vC, 0.78);
-    this._tmpMid.addScaledVector(this._rightVec, -Math.max(1.1, distToCamC * 0.032));
-    this._tmpMid.y += Math.max(0.5, distToCamC * 0.014);
+    // θ etiketi birbaşa əsgərin yanındakı sarı bucaq qövsünün yanında görünsün
+    const distToCamA = Math.max(6, camera.position.distanceTo(this._vA));
+    this._tmpMid.lerpVectors(this._vA, this._vC, 0.25);
+    this._tmpMid.addScaledVector(this._rightVec, -Math.max(0.8, distToCamA * 0.024));
+    this._tmpMid.y += Math.max(0.45, distToCamA * 0.014);
     this.hypLabel.sprite.position.copy(this._tmpMid);
 
     const fovScale = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) / Math.tan(THREE.MathUtils.degToRad(10));

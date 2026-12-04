@@ -545,29 +545,40 @@ export class InfiniteMissionGenerator {
       });
     }
 
-    // 2. Əsas Hədəf (Primary Target)
-    const primDistZ = -(24 + Math.min(48, level * 1.4));
-    const primDistX = tier === 1 && !isBossMission ? ((level % 3) - 1) * 12 : Math.round((Math.random() - 0.5) * 32);
-    const primY =
-      tier === 1 && !isBossMission
-        ? Number((Math.hypot(primDistX, primDistZ) * Math.tan(THREE.MathUtils.degToRad(STANDARD_ANGLES[(level - 1) % 3].deg))).toFixed(1))
-        : Number((8.5 + Math.min(18, level * 0.45) + Math.random() * 4).toFixed(1));
-
-    const primHoriz = Math.hypot(primDistX, primDistZ);
-    const primHyp = Math.hypot(primHoriz, primY);
-    const primUc = UNIT_CIRCLE_ANGLES[(level * 5) % UNIT_CIRCLE_ANGLES.length];
-
+    // 2. Əsas Hədəf (Primary Target — Tier 1-də 3D məsafə/hündürlük tapşırıq ölçüsü ilə tam uyğunlaşdırılır)
     let primMath;
-    if (!isBossMission && weakestCategory && Math.random() < 0.65) {
-      primMath = this._buildAdaptiveChallenge(weakestCategory, level, primHoriz, primY, primHyp, primUc, 'Əsas Hədəf');
-    } else if (tier === 1 && !isBossMission) {
+    let primDistX;
+    let primDistZ;
+    let primY;
+
+    if (tier === 1 && !isBossMission && !weakestCategory) {
       primMath = this._buildTier1Challenge(level, 'Əsas Hədəf');
-    } else if (tier === 2 || (isBossMission && tier === 1)) {
-      primMath = this._buildTier2Challenge(level, primHoriz, primY, primHyp, isBossMission ? 'Komanda Boss Hədəfi' : 'Əsas Hədəf');
-    } else if (tier === 3) {
-      primMath = this._buildTier3Challenge(primHoriz, primY, primHyp, primUc, isBossMission ? 'Komanda Boss Hədəfi' : 'Əsas Hədəf');
+      primDistX = 0;
+      primDistZ = -Math.max(12, Math.min(48, Number(primMath.x) || 20));
+      primY = Math.max(2, Math.min(36, Number(primMath.y) || 11.5));
     } else {
-      primMath = this._buildTier4Challenge(level, primHoriz, primY, primHyp, 'Komanda Kreyseri (Boss)');
+      primDistZ = -(24 + Math.min(48, level * 1.4));
+      primDistX = tier === 1 && !isBossMission ? ((level % 3) - 1) * 12 : Math.round((Math.random() - 0.5) * 32);
+      primY =
+        tier === 1 && !isBossMission
+          ? Number((Math.hypot(primDistX, primDistZ) * Math.tan(THREE.MathUtils.degToRad(STANDARD_ANGLES[(level - 1) % 3].deg))).toFixed(1))
+          : Number((8.5 + Math.min(18, level * 0.45) + Math.random() * 4).toFixed(1));
+
+      const primHoriz = Math.hypot(primDistX, primDistZ);
+      const primHyp = Math.hypot(primHoriz, primY);
+      const primUc = UNIT_CIRCLE_ANGLES[(level * 5) % UNIT_CIRCLE_ANGLES.length];
+
+      if (!isBossMission && weakestCategory && Math.random() < 0.65) {
+        primMath = this._buildAdaptiveChallenge(weakestCategory, level, primHoriz, primY, primHyp, primUc, 'Əsas Hədəf');
+      } else if (tier === 1 && !isBossMission) {
+        primMath = this._buildTier1Challenge(level, 'Əsas Hədəf');
+      } else if (tier === 2 || (isBossMission && tier === 1)) {
+        primMath = this._buildTier2Challenge(level, primHoriz, primY, primHyp, isBossMission ? 'Komanda Boss Hədəfi' : 'Əsas Hədəf');
+      } else if (tier === 3) {
+        primMath = this._buildTier3Challenge(primHoriz, primY, primHyp, primUc, isBossMission ? 'Komanda Boss Hədəfi' : 'Əsas Hədəf');
+      } else {
+        primMath = this._buildTier4Challenge(level, primHoriz, primY, primHyp, 'Komanda Kreyseri (Boss)');
+      }
     }
 
     const primName = isBossMission
