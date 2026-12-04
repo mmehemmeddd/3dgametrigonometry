@@ -1157,8 +1157,19 @@ function reloadWeapon() {
   }, 1080);
 }
 
+let _queuedPanelFire = false;
 function fireShot() {
-  if (!(controls.isLocked || isGameplayActive()) || isReloading || fireCooldown > 0 || bulletSystem.isBulletCamActive()) {
+  if (!(controls.isLocked || isGameplayActive())) {
+    return;
+  }
+  if (isReloading || fireCooldown > 0 || bulletSystem.isBulletCamActive()) {
+    if (ballisticPanel.hasSelectedAnswer && !_queuedPanelFire) {
+      _queuedPanelFire = true;
+      setTimeout(() => {
+        _queuedPanelFire = false;
+        fireShot();
+      }, 220);
+    }
     return;
   }
 
