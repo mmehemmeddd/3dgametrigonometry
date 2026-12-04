@@ -49,21 +49,31 @@ export async function loadGameAssets(renderer) {
     brickBump,
     brickRoughness,
   ] = await Promise.all([
-    loadGLTF('./assets/Soldier.glb'),
-    loadGLTF('./assets/RobotExpressive.glb'),
-    loadHDR('./assets/venice_sunset_1k.hdr'),
-    loadTex('./assets/grasslight-big.jpg', true, 32, 32),
-    loadTex('./assets/brick_diffuse.jpg', true, 2, 1),
-    loadTex('./assets/brick_bump.jpg', false, 2, 1),
-    loadTex('./assets/brick_roughness.jpg', false, 2, 1),
+    loadGLTF('./assets/Soldier.glb').catch(() => null),
+    loadGLTF('./assets/RobotExpressive.glb').catch(() => null),
+    loadHDR('./assets/venice_sunset_1k.hdr').catch(() => null),
+    loadTex('./assets/grasslight-big.jpg', true, 32, 32).catch(() => null),
+    loadTex('./assets/brick_diffuse.jpg', true, 2, 1).catch(() => null),
+    loadTex('./assets/brick_bump.jpg', false, 2, 1).catch(() => null),
+    loadTex('./assets/brick_roughness.jpg', false, 2, 1).catch(() => null),
   ]);
 
-  // HDRI mühit və əksetmə xəritəsi (PMREMGenerator)
-  const pmremGenerator = new THREE.PMREMGenerator(renderer);
-  pmremGenerator.compileEquirectangularShader();
-  const envMap = pmremGenerator.fromEquirectangular(hdrTexture).texture;
-  hdrTexture.dispose();
-  pmremGenerator.dispose();
+  // HDRI mühit və əksetmə xəritəsi (PMREMGenerator — xəta olarsa səhnəni dayandırma)
+  let envMap = null;
+  if (hdrTexture && renderer) {
+    try {
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      pmremGenerator.compileEquirectangularShader();
+      envMap = pmremGenerator.fromEquirectangular(hdrTexture).texture;
+      hdrTexture.dispose();
+      pmremGenerator.dispose();
+    } catch {
+      try {
+        hdrTexture.dispose?.();
+      } catch {}
+      envMap = null;
+    }
+  }
 
   return {
     soldierGLTF,

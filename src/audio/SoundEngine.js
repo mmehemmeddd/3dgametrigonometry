@@ -81,38 +81,42 @@ export class SoundEngine extends AudioManager {
   }
 
   init() {
-    const firstTime = !this.ctx;
-    super.init();
-    if (!this.ctx) return;
+    try {
+      const firstTime = !this.ctx;
+      super.init();
+      if (!this.ctx) return;
 
-    if (firstTime || !this.sfxGain) {
-      this.sfxGain = this.ctx.createGain();
-      this.sfxGain.gain.value = this.sfxVolume;
-      this.sfxGain.connect(this.masterGain);
+      if (firstTime || !this.sfxGain) {
+        this.sfxGain = this.ctx.createGain();
+        this.sfxGain.gain.value = this.sfxVolume;
+        this.sfxGain.connect(this.masterGain);
 
-      this.ambientGain = this.ctx.createGain();
-      this.ambientGain.gain.value = this.ambientVolume;
-      this.ambientGain.connect(this.masterGain);
+        this.ambientGain = this.ctx.createGain();
+        this.ambientGain.gain.value = this.ambientVolume;
+        this.ambientGain.connect(this.masterGain);
 
-      // Küləyi ambient kanalına yönləndir
-      if (this.windGain) {
-        try {
-          this.windGain.disconnect();
-          this.windGain.connect(this.ambientGain);
-        } catch {
-          // artıq bağlıdırsa ötür
+        // Küləyi ambient kanalına yönləndir
+        if (this.windGain) {
+          try {
+            this.windGain.disconnect();
+            this.windGain.connect(this.ambientGain);
+          } catch {
+            // artıq bağlıdırsa ötür
+          }
         }
+
+        this.whiteNoiseBuffer = this._createWhiteNoiseBuffer(2.0);
       }
 
-      this.whiteNoiseBuffer = this._createWhiteNoiseBuffer(2.0);
-    }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
 
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
-
-    if (!this.humStarted) {
-      this._startTacticalHum();
+      if (!this.humStarted) {
+        this._startTacticalHum();
+      }
+    } catch {
+      // Autoplay/WebAudio bloklanıbsa səssiz davam et
     }
   }
 

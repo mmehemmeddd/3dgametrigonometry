@@ -24,44 +24,43 @@ export class AudioManager {
    * AudioContext-i istifadəçi kliklədikdən sonra işə salır.
    */
   init() {
-    if (!this.ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      try {
+    try {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
         this.ctx = new AudioCtx();
-      } catch {
-        this.ctx = null;
-        return;
+
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = this.muted ? 0 : this.masterVolume;
+
+        // Yumşaq dinamik kompressor (pik səslərdə təhrifin qarşısını almaq üçün)
+        this.compressor = this.ctx.createDynamicsCompressor();
+        this.compressor.threshold.setValueAtTime(-14, this.ctx.currentTime);
+        this.compressor.knee.setValueAtTime(18, this.ctx.currentTime);
+        this.compressor.ratio.setValueAtTime(6, this.ctx.currentTime);
+        this.compressor.attack.setValueAtTime(0.002, this.ctx.currentTime);
+        this.compressor.release.setValueAtTime(0.2, this.ctx.currentTime);
+
+        this.masterGain.connect(this.compressor);
+        this.compressor.connect(this.ctx.destination);
+
+        this.noiseBuffer = this._createNoiseBuffer(3.0);
+        this.reverbNode = this._createImpulseReverb(1.8, 2.8);
+        this.reverbGain = this.ctx.createGain();
+        this.reverbGain.gain.value = 0.32;
+        this.reverbNode.connect(this.reverbGain);
+        this.reverbGain.connect(this.masterGain);
       }
 
-      this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : this.masterVolume;
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
 
-      // Yumşaq dinamik kompressor (pik səslərdə təhrifin qarşısını almaq üçün)
-      this.compressor = this.ctx.createDynamicsCompressor();
-      this.compressor.threshold.setValueAtTime(-14, this.ctx.currentTime);
-      this.compressor.knee.setValueAtTime(18, this.ctx.currentTime);
-      this.compressor.ratio.setValueAtTime(6, this.ctx.currentTime);
-      this.compressor.attack.setValueAtTime(0.002, this.ctx.currentTime);
-      this.compressor.release.setValueAtTime(0.2, this.ctx.currentTime);
-
-      this.masterGain.connect(this.compressor);
-      this.compressor.connect(this.ctx.destination);
-
-      this.noiseBuffer = this._createNoiseBuffer(3.0);
-      this.reverbNode = this._createImpulseReverb(1.8, 2.8);
-      this.reverbGain = this.ctx.createGain();
-      this.reverbGain.gain.value = 0.32;
-      this.reverbNode.connect(this.reverbGain);
-      this.reverbGain.connect(this.masterGain);
-    }
-
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
-
-    if (!this.windStarted) {
-      this.startWind();
+      if (!this.windStarted) {
+        this.startWind();
+      }
+    } catch {
+      this.ctx = null;
     }
   }
 

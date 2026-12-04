@@ -63,21 +63,26 @@ const SCOPE_FOV = 20;
 
 const camera = new THREE.PerspectiveCamera(
   NORMAL_FOV,
-  window.innerWidth / window.innerHeight,
+  window.innerWidth / Math.max(1, window.innerHeight),
   0.08,
   560
 );
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+} catch {
+  renderer = new THREE.WebGLRenderer({ antialias: false });
+}
+renderer.setSize(window.innerWidth, Math.max(1, window.innerHeight));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
-document.getElementById('app').prepend(renderer.domElement);
+document.getElementById('app')?.prepend(renderer.domElement);
 
 const postFX = new PostProcessingManager(renderer, scene, camera);
 
@@ -283,7 +288,7 @@ function toggleMissionMap(forceState = null) {
   missionMapModal?.classList.toggle('hidden', !next);
   if (next) {
     ballisticCursorMode = true;
-    if (document.pointerLockElement) document.exitPointerLock();
+    safeExitPointerLock();
   } else {
     ballisticCursorMode = false;
   }
@@ -310,7 +315,7 @@ skillTracker.openBtnEl?.addEventListener('click', (e) => {
     audio.modalOpen();
     ballisticCursorMode = true;
     skillTracker.open();
-    if (document.pointerLockElement) document.exitPointerLock();
+    safeExitPointerLock();
   }
 });
 skillTracker.closeBtnEl?.addEventListener('click', (e) => {
@@ -406,7 +411,7 @@ const arsenal = new ArsenalManager(audio, gamification, {
     suppressPauseMenu = true;
     ballisticCursorMode = true;
     isGameOverOpen = true;
-    if (document.pointerLockElement) document.exitPointerLock();
+    safeExitPointerLock();
     if (goMistakeLineEl) {
       goMistakeLineEl.textContent = lastMistakeFormula;
     }
@@ -825,30 +830,42 @@ function showToast(text) {
   }, 1000);
 }
 
+function safeExitPointerLock() {
+  try {
+    if (document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
+  } catch {
+    /* PointerLock çıxışı bloklanarsa ötür */
+  }
+}
+
 function updateHUD() {
   if (!world) return;
-  hudScore.textContent = String(score);
+  if (hudScore) hudScore.textContent = String(score);
   const acc = shotsFired === 0 ? 100 : Math.round((shotsHit / shotsFired) * 100);
-  hudAccuracy.textContent = `${acc}%`;
+  if (hudAccuracy) hudAccuracy.textContent = `${acc}%`;
   const prog = world.getMissionProgress(missionManager.currentMission);
-  hudTargets.textContent = `${prog.remaining} / ${prog.total}`;
-  hudAmmo.textContent = String(ammo);
+  if (hudTargets) hudTargets.textContent = `${prog.remaining} / ${prog.total}`;
+  if (hudAmmo) hudAmmo.textContent = String(ammo);
 
-  if (isReloading) {
-    ammoStatus.textContent = 'YENİLƏNİR...';
-    ammoStatus.className = 'ammo-status warn';
-  } else if (ammo === 0) {
-    ammoStatus.textContent = 'BOŞDUR — [F] DOLDUR';
-    ammoStatus.className = 'ammo-status empty';
-  } else if (fireCooldown > 0) {
-    ammoStatus.textContent = 'ÇAXMAQ ÇƏKİLİR...';
-    ammoStatus.className = 'ammo-status warn';
-  } else {
-    ammoStatus.textContent = 'HAZIRDIR';
-    ammoStatus.className = 'ammo-status';
+  if (ammoStatus) {
+    if (isReloading) {
+      ammoStatus.textContent = 'YENİLƏNİR...';
+      ammoStatus.className = 'ammo-status warn';
+    } else if (ammo === 0) {
+      ammoStatus.textContent = 'BOŞDUR — [F] DOLDUR';
+      ammoStatus.className = 'ammo-status empty';
+    } else if (fireCooldown > 0) {
+      ammoStatus.textContent = 'ÇAXMAQ ÇƏKİLİR...';
+      ammoStatus.className = 'ammo-status warn';
+    } else {
+      ammoStatus.textContent = 'HAZIRDIR';
+      ammoStatus.className = 'ammo-status';
+    }
   }
 
-  hudAudio.textContent = audio.muted ? 'Bağlı' : 'Açıq';
+  if (hudAudio) hudAudio.textContent = audio.muted ? 'Bağlı' : 'Açıq';
   if (hudSoundGlyph) hudSoundGlyph.textContent = audio.muted ? '🔇' : '🔊';
 
   if (hudMinScoreEl) {
@@ -1485,7 +1502,7 @@ function fireShot() {
         suppressPauseMenu = true;
         ballisticCursorMode = true;
         gamification.hideHint();
-        if (document.pointerLockElement) document.exitPointerLock();
+        safeExitPointerLock();
 
         // Hədəf məhv edildikdən 1 saniyə sonra mərkəzdə yığcam Victory Overlay aç
         if (victoryTimerId) clearTimeout(victoryTimerId);
@@ -1710,7 +1727,7 @@ document.addEventListener('keydown', (e) => {
       ballisticCursorMode = true;
       arsenal.open();
       if (controls.isLocked) {
-        document.exitPointerLock();
+        safeExitPointerLock();
       }
     }
     return;
@@ -1815,8 +1832,8 @@ window.addEventListener('contextmenu', (e) => {
 });
 
 window.addEventListener('resize', () => {
-  const width = window.innerWidth;
-  const height = window.innerHeight;
+  const width = Math.max(1, window.innerWidth);
+  const height = Math.max(1, window.innerHeight);
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
   renderer.setSize(width, height);
@@ -1984,7 +2001,7 @@ function animateFrame() {
   if (bossTimedOut) {
     audio.playWarningBuzzer();
     suppressPauseMenu = true;
-    if (document.pointerLockElement) document.exitPointerLock();
+    safeExitPointerLock();
     missionManager.showBriefing(missionManager.currentMission, 'timeout', _playerBasePos);
   }
 
@@ -2197,20 +2214,25 @@ function animateFrame() {
   fpsFrames += 1;
   const now = performance.now();
   if (now - fpsLastTime >= 500) {
-    const fps = Math.round((fpsFrames * 1000) / (now - fpsLastTime));
-    hudFps.textContent = String(fps);
+    const fps = Math.round((fpsFrames * 1000) / Math.max(1, now - fpsLastTime));
+    if (hudFps) hudFps.textContent = String(fps);
     const prog = world.getMissionProgress(missionManager.currentMission);
-    hudTargets.textContent = `${prog.remaining} / ${prog.total}`;
+    if (hudTargets) hudTargets.textContent = `${prog.remaining} / ${prog.total}`;
     fpsFrames = 0;
     fpsLastTime = now;
   }
 }
 
 async function initGameAssets() {
+  let assets = null;
   try {
-    const assets = await loadGameAssets(renderer);
+    assets = await loadGameAssets(renderer);
+  } catch {
+    assets = null;
+  }
 
-    if (assets.envMap) {
+  try {
+    if (assets?.envMap) {
       scene.environment = assets.envMap;
       scene.environmentIntensity = 0.72;
       // Kosmik bənövşəyi-göy SkyDome səmanı saxla, HDRI əksetmələrini isə aktiv tut
@@ -2223,29 +2245,32 @@ async function initGameAssets() {
 
     bulletSystem = new BulletSystem(scene, world, audio);
 
-    if (assets.soldierGLTF) {
+    if (assets?.soldierGLTF) {
       rifle.tpsMounted = true;
       playerAvatar = new PlayerAvatar(scene, assets.soldierGLTF, rifle);
     } else {
       camera.add(rifle.root);
     }
-
-    assetsReady = true;
-    startBtn.disabled = false;
-    startBtn.textContent = 'OYUNA BAŞLA';
-    updateHUD();
-  } catch (err) {
-    console.error('3D aktivlər yüklənərkən xəta baş verdi:', err);
-    world = new World(scene, null);
-    worldOctree = new Octree();
-    worldOctree.fromGraphNode(world.collisionGroup);
-    bulletSystem = new BulletSystem(scene, world, audio);
+  } catch {
+    if (!world) {
+      world = new World(scene, null);
+    }
+    if (!worldOctree) {
+      worldOctree = new Octree();
+      worldOctree.fromGraphNode(world.collisionGroup);
+    }
+    if (!bulletSystem) {
+      bulletSystem = new BulletSystem(scene, world, audio);
+    }
     camera.add(rifle.root);
-    assetsReady = true;
+  }
+
+  assetsReady = true;
+  if (startBtn) {
     startBtn.disabled = false;
     startBtn.textContent = 'OYUNA BAŞLA';
-    updateHUD();
   }
+  updateHUD();
 }
 
 initGameAssets();

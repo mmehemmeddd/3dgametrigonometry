@@ -117,25 +117,26 @@ export class UnitCircleRadar {
     canvas.width = 320;
     canvas.height = 96;
     const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.beginPath();
+      ctx.roundRect?.(8, 8, 304, 80, 16);
+      ctx.fillStyle = 'rgba(6, 15, 24, 0.76)';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = borderCss;
+      ctx.stroke();
 
-    ctx.beginPath();
-    ctx.roundRect(8, 8, 304, 80, 16);
-    ctx.fillStyle = 'rgba(6, 15, 24, 0.76)';
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = borderCss;
-    ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = textCss;
+      ctx.font = 'bold 28px Consolas, "Segoe UI", monospace';
+      ctx.fillText(text, 160, subText ? 34 : 48);
 
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = textCss;
-    ctx.font = 'bold 28px Consolas, "Segoe UI", monospace';
-    ctx.fillText(text, 160, subText ? 34 : 48);
-
-    if (subText) {
-      ctx.fillStyle = '#e9ecef';
-      ctx.font = '600 20px Consolas, monospace';
-      ctx.fillText(subText, 160, 66);
+      if (subText) {
+        ctx.fillStyle = '#e9ecef';
+        ctx.font = '600 20px Consolas, monospace';
+        ctx.fillText(subText, 160, 66);
+      }
     }
 
     const tex = new THREE.CanvasTexture(canvas);

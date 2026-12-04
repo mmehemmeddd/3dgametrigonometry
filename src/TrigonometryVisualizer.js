@@ -218,6 +218,7 @@ export class TrigonometryVisualizer {
     labelObj.lastText = key;
 
     const { ctx, canvas, tex, glowCss, textCss } = labelObj;
+    if (!ctx || !tex) return;
     const w = canvas.width;
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
