@@ -57,6 +57,26 @@ export class BulletSystem {
     this._tmpLookQuat = new THREE.Quaternion();
   }
 
+  /**
+   * İki nöqtə arasındakı istiqamət və sağ vektorları sıfır-uzunluq xətasından qoruyaraq hesablayır.
+   */
+  _setSafeDirRight(fromPos, toPos, fallbackDir = null) {
+    this._tmpDir.subVectors(toPos, fromPos);
+    if (this._tmpDir.lengthSq() > 1e-6) {
+      this._tmpDir.normalize();
+    } else if (fallbackDir && fallbackDir.lengthSq() > 1e-6) {
+      this._tmpDir.copy(fallbackDir).normalize();
+    } else {
+      this._tmpDir.set(0, 0, -1);
+    }
+    this._tmpRight.crossVectors(this._tmpDir, this._tmpUp);
+    if (this._tmpRight.lengthSq() > 1e-6) {
+      this._tmpRight.normalize();
+    } else {
+      this._tmpRight.set(1, 0, 0);
+    }
+  }
+
   _createBulletModel() {
     const root = new THREE.Group();
     const spinGroup = new THREE.Group();
@@ -194,6 +214,37 @@ export class BulletSystem {
   }
 
   /**
+   * Missiya dəyişdikdə və ya Retry basıldıqda aktiv BulletCam / MissCam və köhnə güllə izlərini sıfırlayır.
+   */
+  reset() {
+    this.bulletCam.active = false;
+    this.bulletCam.phase = 'idle';
+    this.bulletCam.targetObj = null;
+    this.bulletCam.onHitStopStart = null;
+    this.bulletCam.onImpact = null;
+    this.bulletCam.onFinish = null;
+
+    this.missCam.active = false;
+    this.missCam.phase = 'idle';
+    this.missCam.onFinish = null;
+
+    if (this.camBulletRoot) this.camBulletRoot.visible = false;
+    if (this.camTrailLine) this.camTrailLine.visible = false;
+    this.camTrailPositions = [];
+
+    for (const mb of this.missedBullets) {
+      this._disposeObject(mb.root);
+      this._disposeObject(mb.trailLine);
+    }
+    this.missedBullets.length = 0;
+
+    for (const seg of this.trailSegments) {
+      this._disposeObject(seg.mesh);
+    }
+    this.trailSegments.length = 0;
+  }
+
+  /**
    * Düzgün cavabda Bullet Cam başladır: kamera fırlanan 3D gülləni yavaşladılmış rejimdə izləyir.
    */
   launchBulletCam({
@@ -285,14 +336,14 @@ export class BulletSystem {
       ? passPoint.clone().multiplyScalar(2).sub(startPos.clone().lerp(endPos, 0.5))
       : startPos.clone().lerp(endPos, 0.5).setY(Math.max(landY + 0.4, passPoint.y));
 
-    const flightDuration = 0.8; // Action Cam: 0.8 saniyəlik mərmi uçuşu izləməsi
+    const flightDuration = 0.55; // Qısa, ilişməyən miss kamera izləməsi
 
     if (camera && !this.bulletCam.active && !this.missCam.active) {
       this.missCam.active = true;
       this.missCam.phase = 'flying';
-      this.missCam.holdTimer = 1.1;
-      this.missCam.returnTimer = 0.4;
-      this.missCam.shakeTimer = 0.28;
+      this.missCam.holdTimer = 0.45;
+      this.missCam.returnTimer = 0.28;
+      this.missCam.shakeTimer = 0.24;
       this.missCam.impactPos.copy(endPos);
       this.missCam.targetWorldPos.copy(targetWorldPos);
       this.missCam.savedCamPos.copy(camera.position);
@@ -380,12 +431,7 @@ export class BulletSystem {
       }
 
       if (mb.followCam && this.missCam.active && this.missCam.phase === 'flying') {
-        this._tmpDir.subVectors(mb.endPos, mb.root.position);
-        if (this._tmpDir.lengthSq() > 1e-6) this._tmpDir.normalize();
-        else this._tmpDir.set(0, 0, -1);
-        this._tmpRight.crossVectors(this._tmpDir, this._tmpUp);
-        if (this._tmpRight.lengthSq() > 1e-6) this._tmpRight.normalize();
-        else this._tmpRight.set(1, 0, 0);
+        this._setSafeDirRight(mb.root.position, mb.endPos);
         this._tmpDesiredCam
           .copy(mb.root.position)
           .addScaledVector(this._tmpDir, -2.6)
@@ -403,8 +449,8 @@ export class BulletSystem {
         }
         if (mb.followCam && this.missCam.active) {
           this.missCam.phase = 'hold';
-          this.missCam.holdTimer = 1.1;
-          this.missCam.shakeTimer = 0.28;
+          this.missCam.holdTimer = 0.45;
+          this.missCam.shakeTimer = 0.24;
         }
         this._disposeObject(mb.root);
         this._disposeObject(mb.trailLine);
@@ -412,22 +458,21 @@ export class BulletSystem {
       }
     }
 
-    // 1.5 Saniyəlik Səhv Atış İzahı (Miss-Cam Hold + Hamar Geri Qayıtma)
+    // Səhv Atış İzahı (Qısa Miss-Cam Hold + Hamar Geri Qayıtma)
     const mc = this.missCam;
     if (mc.active && !this.bulletCam.active) {
       if (mc.phase === 'hold') {
         mc.holdTimer -= deltaTime;
-        this._tmpDir.subVectors(mc.impactPos, mc.savedCamPos).normalize();
-        this._tmpRight.crossVectors(this._tmpDir, this._tmpUp).normalize();
+        this._setSafeDirRight(mc.savedCamPos, mc.impactPos);
         this._tmpDesiredCam
           .copy(mc.impactPos)
           .addScaledVector(this._tmpDir, -5.2)
           .addScaledVector(this._tmpRight, 1.4)
           .addScaledVector(this._tmpUp, 2.2);
-        camera.position.lerp(this._tmpDesiredCam, Math.min(1, deltaTime * 6));
+        camera.position.lerp(this._tmpDesiredCam, Math.min(1, deltaTime * 8));
         if (mc.shakeTimer > 0) {
           mc.shakeTimer = Math.max(0, mc.shakeTimer - deltaTime);
-          const s = 0.22 * (mc.shakeTimer / 0.28);
+          const s = 0.22 * (mc.shakeTimer / 0.24);
           camera.position.x += (Math.random() - 0.5) * s;
           camera.position.y += (Math.random() - 0.5) * s;
           camera.position.z += (Math.random() - 0.5) * s;
@@ -436,7 +481,7 @@ export class BulletSystem {
 
         if (mc.holdTimer <= 0) {
           mc.phase = 'returning';
-          mc.returnTimer = 0.42;
+          mc.returnTimer = 0.28;
         }
       } else if (mc.phase === 'returning') {
         mc.returnTimer -= deltaTime;
@@ -486,12 +531,8 @@ export class BulletSystem {
       }
 
       // Kameranı güllənin arxa-sağ-üst tərəfinə yerləşdir
-      this._tmpDir.subVectors(bc.targetPos, this._tmpNext);
-      if (this._tmpDir.lengthSq() > 1e-6) this._tmpDir.normalize();
-      else this._tmpDir.subVectors(bc.targetPos, bc.startPos).normalize();
-      this._tmpRight.crossVectors(this._tmpDir, this._tmpUp);
-      if (this._tmpRight.lengthSq() > 1e-6) this._tmpRight.normalize();
-      else this._tmpRight.set(1, 0, 0);
+      const flightFallback = this._tmpPrev.subVectors(bc.targetPos, bc.startPos);
+      this._setSafeDirRight(this._tmpNext, bc.targetPos, flightFallback);
 
       this._tmpDesiredCam
         .copy(this._tmpNext)
@@ -509,10 +550,10 @@ export class BulletSystem {
       }
 
       if (bc.progress >= 1) {
-        // 0.5 saniyəlik Hit-Stop (zaman donması) fazasına keçid
+        // Qısa, kəskin Hit-Stop fazasına keçid
         bc.phase = 'hitstop';
-        bc.hitstopTimer = 0.5;
-        this._tmpDir.subVectors(bc.targetPos, bc.startPos).normalize();
+        bc.hitstopTimer = 0.28;
+        this._setSafeDirRight(bc.startPos, bc.targetPos);
         this.camBulletRoot.position.copy(bc.targetPos).addScaledVector(this._tmpDir, -0.26);
         this.camBulletRoot.lookAt(bc.targetPos);
         this.audio.playHitStopImpact();
@@ -522,8 +563,7 @@ export class BulletSystem {
       bc.hitstopTimer -= deltaTime;
 
       // Təmas anında yaxınlaşmış donmuş kadr
-      this._tmpDir.subVectors(bc.targetPos, bc.startPos).normalize();
-      this._tmpRight.crossVectors(this._tmpDir, this._tmpUp).normalize();
+      this._setSafeDirRight(bc.startPos, bc.targetPos);
       camera.position
         .copy(bc.targetPos)
         .addScaledVector(this._tmpDir, -1.25)
@@ -538,8 +578,8 @@ export class BulletSystem {
 
       if (bc.hitstopTimer <= 0) {
         bc.phase = 'impact';
-        bc.impactTimer = 0.78;
-        bc.shakeIntensity = 0.78;
+        bc.impactTimer = 0.55;
+        bc.shakeIntensity = 0.72;
         this.camBulletRoot.visible = false;
 
         if (bc.onImpact) {
@@ -550,8 +590,7 @@ export class BulletSystem {
       bc.impactTimer -= deltaTime;
 
       // Partlayış yerini izləmə + Ekran Titrəməsi (Camera Shake)
-      this._tmpDir.subVectors(bc.targetPos, bc.startPos).normalize();
-      this._tmpRight.crossVectors(this._tmpDir, this._tmpUp).normalize();
+      this._setSafeDirRight(bc.startPos, bc.targetPos);
 
       camera.position
         .copy(bc.targetPos)
@@ -559,7 +598,7 @@ export class BulletSystem {
         .addScaledVector(this._tmpRight, 1.1)
         .addScaledVector(this._tmpUp, 1.3);
 
-      const shake = bc.shakeIntensity * Math.max(0, bc.impactTimer / 0.78);
+      const shake = bc.shakeIntensity * Math.max(0, bc.impactTimer / 0.55);
       camera.position.x += (Math.random() - 0.5) * shake;
       camera.position.y += (Math.random() - 0.5) * shake;
       camera.position.z += (Math.random() - 0.5) * shake;
@@ -567,7 +606,7 @@ export class BulletSystem {
 
       if (bc.impactTimer <= 0) {
         bc.phase = 'returning';
-        bc.returnTimer = 0.38;
+        bc.returnTimer = 0.30;
       }
     } else if (bc.phase === 'returning') {
       bc.returnTimer -= deltaTime;

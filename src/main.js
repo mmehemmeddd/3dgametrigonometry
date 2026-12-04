@@ -222,6 +222,9 @@ const ballisticPanel = new BallisticPanel(
   },
   () => {
     fireShot();
+  },
+  (msg) => {
+    showToast(msg);
   }
 );
 const unitCircleRadar = new UnitCircleRadar(scene);
@@ -650,6 +653,8 @@ const missionManager = new MissionManager({
     victoryOverlay?.classList.add('hidden');
     gameoverOverlay?.classList.add('hidden');
     lastMistakeFormula = `Səhv düstur: ${activeData.reminderFormula || 'tan(θ) = Qarşı / Bitişik'}`;
+    _queuedPanelFire = false;
+    bulletSystem?.reset();
     resetLockOn();
     triggerCameraPreset(1, false, false, true);
     updateHUD();

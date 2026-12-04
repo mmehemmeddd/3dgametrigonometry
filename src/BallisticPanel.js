@@ -10,10 +10,11 @@ import { UNIT_CIRCLE_ANGLES } from './UnitCircleRadar.js';
  *   paneldəki 3D yan görünüş snayper modelinin lüləsini həmin bucağa tənzimləyir.
  */
 export class BallisticPanel {
-  constructor(audio, onSelectAngle, onSubmitFire = null) {
+  constructor(audio, onSelectAngle, onSubmitFire = null, onValidationToast = null) {
     this.audio = audio;
     this.onSelectAngle = onSelectAngle;
     this.onSubmitFire = onSubmitFire;
+    this.onValidationToast = onValidationToast;
 
     this.panelEl = document.getElementById('ballistic-panel');
     this.modeEl = document.getElementById('bp-mode');
@@ -98,7 +99,8 @@ export class BallisticPanel {
       this.audio.playDryFire();
       this.audio.wrongAnswer?.();
       this.feedbackEl.className = 'bp-feedback err';
-      this.feedbackEl.textContent = 'Boş göndərmək olmaz — [1–4] seçin və ya bucaq yazın!';
+      this.feedbackEl.textContent = 'Boş göndərmək olmaz — bucaq daxil edin!';
+      this.onValidationToast?.('BUCAĞI DAXİL EDİN!');
       this.angleInputEl?.focus();
       return false;
     }
@@ -108,6 +110,7 @@ export class BallisticPanel {
       this.audio.wrongAnswer?.();
       this.feedbackEl.className = 'bp-feedback err';
       this.feedbackEl.textContent = 'Yalnız rəqəmlə düzgün bucaq daxil edin (məs: 36.9)!';
+      this.onValidationToast?.('YALNIZ RƏQƏMLƏ BUCAQ YAZIN!');
       this.angleInputEl?.focus();
       return false;
     }
@@ -123,9 +126,11 @@ export class BallisticPanel {
       this.audio.playDryFire();
       this.audio.wrongAnswer?.();
       this.feedbackEl.className = 'bp-feedback err';
-      this.feedbackEl.textContent = expectsLength
+      const errMsg = expectsLength
         ? 'Məsafə 0.5 m ilə 500 m arasında olmalıdır!'
         : 'Bucaq -85° ilə +85° arasında olmalıdır!';
+      this.feedbackEl.textContent = errMsg;
+      this.onValidationToast?.(errMsg.toUpperCase());
       this.angleInputEl?.focus();
       return false;
     }
@@ -182,6 +187,10 @@ export class BallisticPanel {
   }
 
   _init3DBarrelPreview() {
+    // Minimalist HUD-da önizləmə qutusu gizlidirsə lazımsız 2-ci WebGL konteksti yaratma
+    if (!this.previewBoxEl || this.previewBoxEl.closest('.bp-legacy-hidden') || getComputedStyle(this.previewBoxEl).display === 'none') {
+      return;
+    }
     const canvas = document.createElement('canvas');
     canvas.className = 'bp-barrel-canvas';
     canvas.style.width = '100%';
@@ -257,10 +266,13 @@ export class BallisticPanel {
     this.isOpen = true;
     this.panelEl.classList.remove('hidden');
 
-    // Prosedural missiyadan gələn dəqiq triqonometriya ölçüləri varsa onlardan istifadə et
-    let dispX = mathSpec ? mathSpec.x : horizDist;
-    let dispY = mathSpec ? mathSpec.y : absHeight;
-    let dispD = mathSpec ? mathSpec.d : hypDist;
+    // Prosedural missiyadan gələn dəqiq triqonometriya ölçüləri varsa onlardan istifadə et (NaN/0 qoruması ilə)
+    const safeX = Number.isFinite(Number(mathSpec ? mathSpec.x : horizDist)) ? Number(mathSpec ? mathSpec.x : horizDist) : 20;
+    const safeY = Number.isFinite(Number(mathSpec ? mathSpec.y : absHeight)) ? Number(mathSpec ? mathSpec.y : absHeight) : 11.5;
+    const safeD = Number.isFinite(Number(mathSpec ? mathSpec.d : hypDist)) ? Number(mathSpec ? mathSpec.d : hypDist) : Math.hypot(safeX, safeY);
+    let dispX = safeX;
+    let dispY = safeY;
+    let dispD = safeD;
     if (!mathSpec && missionNumber === 1 && fixedAngleDeg) {
       dispY = dispX * Math.tan(THREE.MathUtils.degToRad(fixedAngleDeg));
       dispD = Math.hypot(dispX, dispY);
@@ -633,13 +645,12 @@ export class BallisticPanel {
     );
     this.barrelAngleEl.textContent = `${this.visualAngleDeg.toFixed(1)}°`;
 
-    // 3D yan görünüş snayper modelinin lüləsini seçilən bucağa qaldır/endir
-    this.previewPivot.rotation.z = THREE.MathUtils.degToRad(this.visualAngleDeg);
-    this.previewLaser.material.color.setHex(
-      this.solvedCorrectly ? 0x00ff88 : this.selectedAngleDeg !== 0 ? 0xff922b : 0x74c0fc
-    );
-
-    if (this.previewRenderer && this.previewBoxEl && this.previewBoxEl.offsetParent !== null) {
+    // 3D yan görünüş snayper modelinin lüləsini seçilən bucağa qaldır/endir (əgər aktivdirsə)
+    if (this.previewPivot && this.previewLaser && this.previewRenderer && this.previewBoxEl && this.previewBoxEl.offsetParent !== null) {
+      this.previewPivot.rotation.z = THREE.MathUtils.degToRad(this.visualAngleDeg);
+      this.previewLaser.material.color.setHex(
+        this.solvedCorrectly ? 0x00ff88 : this.selectedAngleDeg !== 0 ? 0xff922b : 0x74c0fc
+      );
       this.previewRenderer.render(this.previewScene, this.previewCamera);
     }
   }
