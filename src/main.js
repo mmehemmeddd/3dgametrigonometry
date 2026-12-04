@@ -483,21 +483,37 @@ function computeTacticalPreset(mode, playerBasePos, targetObj) {
     camPresetTargetPolar = 0.22; // Yuxarıdan ~78° eniş bucağı
     camPresetTargetDist = THREE.MathUtils.clamp(Math.max(24, fitDist * 1.25), 20, 96);
   } else {
-    // 1: Standart Taktiki Perspektiv (Soldier.glb arxa-sağından üçbucağı və hədəfi aydın göstərir)
-    camPresetTargetPivot.set(ax + dx * 0.36, ay + dy * 0.34, az + dz * 0.36);
-    camPresetTargetAzimuth = targetAzm + Math.PI + 0.62;
-    camPresetTargetPolar = 1.18;
-    camPresetTargetDist = THREE.MathUtils.clamp(Math.max(16, fitDist * 0.92), 16, 46);
+    // 1: Standart Taktiki Perspektiv (Soldier.glb sol-aşağıda kapsulun üstündə, hədəf sağ-yuxarıda tam kadra sığır)
+    camPresetTargetPivot.set(ax + dx * 0.34, ay + dy * 0.25, az + dz * 0.34);
+    camPresetTargetAzimuth = targetAzm + Math.PI + 0.52;
+    camPresetTargetPolar = 1.20;
+    camPresetTargetDist = THREE.MathUtils.clamp(Math.max(30, fitDist * 1.68), 30, 56);
   }
   void pPos;
 }
 
-function triggerCameraPreset(mode = 1, announce = true, withWhoosh = true) {
+function triggerCameraPreset(mode = 1, announce = true, withWhoosh = true, immediate = false) {
   cameraPresetMode = mode;
   tacticalOverviewActive = true;
   camAutoLerpActive = true;
   if (withWhoosh) audio.cameraWhoosh();
   computeTacticalPreset(mode, _playerBasePos, world?.getSelectedTarget());
+
+  if (immediate) {
+    camOrbitPivot.copy(camPresetTargetPivot);
+    camOrbitAzimuth = camPresetTargetAzimuth;
+    camOrbitPolar = camPresetTargetPolar;
+    camOrbitDist = camPresetTargetDist;
+    const sinP = Math.sin(camOrbitPolar);
+    camera.position.set(
+      camOrbitPivot.x + camOrbitDist * sinP * Math.sin(camOrbitAzimuth),
+      camOrbitPivot.y + camOrbitDist * Math.cos(camOrbitPolar),
+      camOrbitPivot.z + camOrbitDist * sinP * Math.cos(camOrbitAzimuth)
+    );
+    const groundY = world ? world.getTerrainHeight(camera.position.x, camera.position.z) : 0;
+    if (camera.position.y < groundY + 1.8) camera.position.y = groundY + 1.8;
+    camera.lookAt(camOrbitPivot);
+  }
 
   if (announce) {
     const names = {
@@ -635,7 +651,7 @@ const missionManager = new MissionManager({
     gameoverOverlay?.classList.add('hidden');
     lastMistakeFormula = `Səhv düstur: ${activeData.reminderFormula || 'tan(θ) = Qarşı / Bitişik'}`;
     resetLockOn();
-    triggerCameraPreset(1, false, false);
+    triggerCameraPreset(1, false, false, true);
     updateHUD();
     safeLockPointer();
     showToast(`${activeData.badgeText} BAŞLADI!`);
@@ -1563,6 +1579,7 @@ startBtn.addEventListener('click', () => {
   if (!missionStartedOnce) {
     missionStartedOnce = true;
     menuOverlay.classList.add('hidden');
+    _playerBasePos.set(SPAWN_START.x, SPAWN_START.y - 0.35, SPAWN_START.z);
     const startLevel = 1;
     const weakCat = skillTracker.getWeakestCategory()?.key || null;
     missionManager.prepareMission(startLevel, _playerBasePos, weakCat);
@@ -2138,6 +2155,8 @@ function animateFrame() {
           ballisticPanel.isOpen &&
           !ballisticPanel.solvedCorrectly &&
           (ballisticPanel.currentMode === 'angle' || ballisticPanel.currentMode === 'side'),
+        displayX: activeVizTarget.mathSpec?.x ?? null,
+        displayY: activeVizTarget.mathSpec?.y ?? null,
       });
     } else {
       trigVisualizer.hide();

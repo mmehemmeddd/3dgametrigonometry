@@ -250,6 +250,8 @@ export class TrigonometryVisualizer {
     elapsedTime,
     previewAngleDeg = null,
     hideTrueAngle = false,
+    displayX = null,
+    displayY = null,
   }) {
     this.group.visible = true;
 
@@ -324,9 +326,11 @@ export class TrigonometryVisualizer {
     this.nodeC.position.copy(this._vC);
     this.nodeC.scale.setScalar(Math.max(0.95, distToCamC * (isLocked ? 0.05 : 0.036)));
 
-    // 3D Obyektlərin üstündə qısa 1-2 simvollu etiketlər (12m, 15m, θ)
-    this._drawHologramText(this.horizLabel, `${Math.round(horizDist)}m`);
-    this._drawHologramText(this.vertLabel, `${Math.round(absHeight)}m`);
+    // 3D Obyektlərin üstündə qısa 1-2 simvollu etiketlər (a/b kapsulu ilə eyni dəyərlər)
+    const labelX = Number.isFinite(displayX) ? displayX : Math.round(horizDist);
+    const labelY = Number.isFinite(displayY) ? displayY : Math.round(absHeight);
+    this._drawHologramText(this.horizLabel, `${labelX}m`);
+    this._drawHologramText(this.vertLabel, `${labelY}m`);
     this._drawHologramText(
       this.hypLabel,
       hideTrueAngle ? 'θ' : `${Math.round(angleDeg)}°`
