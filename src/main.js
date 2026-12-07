@@ -977,8 +977,6 @@ function updatePlayerPhysics(deltaTime) {
     playerCapsule.end.copy(SPAWN_END);
     playerVelocity.set(0, 0, 0);
   }
-
-  camera.position.copy(playerCapsule.end);
 }
 
 function setAiming(nextAiming) {

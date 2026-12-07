@@ -40,22 +40,26 @@ export async function loadGameAssets(renderer) {
       );
     });
 
+  const withTimeout = (promise, ms = 4500) =>
+    Promise.race([
+      promise.catch(() => null),
+      new Promise((resolve) => setTimeout(() => resolve(null), ms)),
+    ]);
+
   const [
     soldierGLTF,
     robotGLTF,
     hdrTexture,
-    grassTex,
     brickDiffuse,
     brickBump,
     brickRoughness,
   ] = await Promise.all([
-    loadGLTF('./assets/Soldier.glb').catch(() => null),
-    loadGLTF('./assets/RobotExpressive.glb').catch(() => null),
-    loadHDR('./assets/venice_sunset_1k.hdr').catch(() => null),
-    loadTex('./assets/grasslight-big.jpg', true, 32, 32).catch(() => null),
-    loadTex('./assets/brick_diffuse.jpg', true, 2, 1).catch(() => null),
-    loadTex('./assets/brick_bump.jpg', false, 2, 1).catch(() => null),
-    loadTex('./assets/brick_roughness.jpg', false, 2, 1).catch(() => null),
+    withTimeout(loadGLTF('./assets/Soldier.glb'), 5000),
+    withTimeout(loadGLTF('./assets/RobotExpressive.glb'), 5000),
+    withTimeout(loadHDR('./assets/venice_sunset_1k.hdr'), 3500),
+    withTimeout(loadTex('./assets/brick_diffuse.jpg', true, 2, 1), 3500),
+    withTimeout(loadTex('./assets/brick_bump.jpg', false, 2, 1), 3500),
+    withTimeout(loadTex('./assets/brick_roughness.jpg', false, 2, 1), 3500),
   ]);
 
   // HDRI mühit və əksetmə xəritəsi (PMREMGenerator — xəta olarsa səhnəni dayandırma)
@@ -80,7 +84,7 @@ export async function loadGameAssets(renderer) {
     robotGLTF,
     envMap,
     textures: {
-      grassTex,
+      grassTex: null,
       brickDiffuse,
       brickBump,
       brickRoughness,
